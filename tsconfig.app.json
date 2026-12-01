@@ -24,11 +24,10 @@
 		"erasableSyntaxOnly": true,
 		"noFallthroughCasesInSwitch": true,
 		"noUncheckedSideEffectImports": true,
-		"baseUrl": ".",
 		"paths": {
-			"@/*": ["src/*"],
-			"@urnetwork/elements/react": ["elements/src/react/index.ts"],
-			"@urnetwork/elements/components": ["elements/src/components/index.ts"],
+			"@/*": ["./src/*"],
+			"@urnetwork/elements/react": ["./elements/src/react/index.ts"],
+			"@urnetwork/elements/components": ["./elements/src/components/index.ts"],
 			// the sdk, from the sibling checkout's source (sdk-source.ts),
 			// type-checked as the referenced tsconfig.sdk.json project
 			"@urnetwork/sdk": ["../sdk/js/src/index.ts"],

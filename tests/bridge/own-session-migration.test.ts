@@ -119,7 +119,7 @@ function server(options: { redeem?: ApiRoute } = {}) {
 // the renewal alarm fires
 function renewNow(h: BridgeHarness) {
 	for (const listener of h.chrome.onAlarmListeners) {
-		listener({ name: RENEW_ALARM, scheduledTime: Date.now() });
+		listener({ name: RENEW_ALARM, scheduledTime: Date.now(), persistAcrossSessions: false });
 	}
 }
 
