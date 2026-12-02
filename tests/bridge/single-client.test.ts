@@ -116,7 +116,7 @@ describe("one hosted proxy client per install", () => {
 		h.chrome.alarms.set(RENEW_ALARM, { when: Date.now() });
 
 		for (const listener of h.chrome.onAlarmListeners) {
-			listener({ name: RENEW_ALARM, scheduledTime: Date.now() });
+			listener({ name: RENEW_ALARM, scheduledTime: Date.now(), persistAcrossSessions: false });
 		}
 
 		await vi.waitFor(() => expect(h.chrome.alarms.has(RENEW_ALARM)).toBe(false));

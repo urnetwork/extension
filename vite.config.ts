@@ -125,6 +125,9 @@ export default defineConfig({
 					// build; the Licenses screen and the location list load it
 					src: `${SDK_JS}/wasm/*`,
 					dest: "wasm",
+					// flat copy: static-copy 4 otherwise keeps the source
+					// path under dest (wasm/sdk/js/wasm/)
+					rename: { stripBase: true },
 				},
 			],
 		}),

@@ -87,7 +87,7 @@ describe("alerts turned on during an out-of-data episode", () => {
 	});
 
 	function scheduledCheck() {
-		for (const listener of mock.onAlarmListeners) listener({ name: "node-health-check", scheduledTime: 0 });
+		for (const listener of mock.onAlarmListeners) listener({ name: "node-health-check", scheduledTime: 0, persistAcrossSessions: false });
 	}
 
 	function grant(permissions: chrome.permissions.Permissions) {

@@ -345,7 +345,7 @@ describe("the extension's own sign-in", () => {
 	describe("the renewal alarm", () => {
 		const fire = () => {
 			for (const listener of h.chrome.onAlarmListeners) {
-				listener({ name: OWN_ALARM, scheduledTime: Date.now() });
+				listener({ name: OWN_ALARM, scheduledTime: Date.now(), persistAcrossSessions: false });
 			}
 		};
 		const changeToken = (newValue: string | undefined) => {
