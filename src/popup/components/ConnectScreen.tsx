@@ -217,12 +217,15 @@ export const ConnectScreen: React.FC = () => {
 	}, []);
 
 	useEffect(() => {
+		// refreshIpInfo sets state only after its fetch answers
+		// eslint-disable-next-line react-hooks/set-state-in-effect
 		refreshIpInfo();
 		ipPollRef.current = setInterval(refreshIpInfo, 15_000);
 		return () => { if (ipPollRef.current !== null) clearInterval(ipPollRef.current); };
 	}, [refreshIpInfo]);
 
 	useEffect(() => {
+		// eslint-disable-next-line react-hooks/set-state-in-effect
 		if (status === "connected" || status === "idle") refreshIpInfo();
 	}, [status, refreshIpInfo]);
 
@@ -233,6 +236,7 @@ export const ConnectScreen: React.FC = () => {
 	useEffect(() => {
 		if (status === "idle") {
 			ipFailCountRef.current = 0;
+			// eslint-disable-next-line react-hooks/set-state-in-effect
 			setProxyActiveButUnreachable(false);
 		}
 	}, [status]);
@@ -292,6 +296,7 @@ export const ConnectScreen: React.FC = () => {
 			(loc) => loc.connect_location_id?.location_id === selectedLocation.connect_location_id?.location_id,
 		);
 		if (refreshed && refreshed.provider_count !== selectedLocation.provider_count) {
+			// eslint-disable-next-line react-hooks/set-state-in-effect
 			setSelectedLocation(refreshed);
 		}
 	}, [filteredLocations]); // eslint-disable-line react-hooks/exhaustive-deps

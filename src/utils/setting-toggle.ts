@@ -30,7 +30,7 @@ export async function toggleSetting(
 	const previous = state.value;
 	const next = !previous;
 	onState({ value: next, saving: true, failed: false });
-	let saved = false;
+	let saved: boolean;
 	try {
 		saved = await save(next);
 	} catch {

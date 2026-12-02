@@ -123,7 +123,7 @@ export async function releaseClients(
 
 	const outcomes = await Promise.all(
 		candidates.map(async ([clientId, attempts]) => {
-			let released = false;
+			let released: boolean;
 			try {
 				released = await release(clientId);
 			} catch {
