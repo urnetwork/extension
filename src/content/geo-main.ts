@@ -456,7 +456,7 @@ function main(): void {
 	document.addEventListener(GEO_CONFIG_EVENT, (event) => {
 		const detail = (event as CustomEvent<unknown>).detail;
 		if (typeof detail !== "string") return;
-		let frame: GeoConfigFrame | null = null;
+		let frame: GeoConfigFrame | null;
 		try {
 			frame = JSON.parse(detail) as GeoConfigFrame;
 		} catch {
