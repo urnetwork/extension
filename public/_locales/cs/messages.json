@@ -61,7 +61,7 @@
   },
   "devices": {
     "message": "Zařízení",
-    "description": "Provider list group title for devices"
+    "description": "Provider list group title for devices; also the desktop menu bar and tray menu's submenu that lists the network's devices"
   },
   "disconnect": {
     "message": "Odpojení",
