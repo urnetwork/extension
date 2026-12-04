@@ -589,6 +589,8 @@ async function leaveGivenBackProxy(): Promise<void> {
 	if (!(await getKillSwitch())) {
 		try {
 			await proxyManager.disable();
+			// as at a disconnect: no connection, no provider's location
+			await clearGeoSyncPosition();
 		} catch {
 			// the next connect or the health check takes it off
 		}

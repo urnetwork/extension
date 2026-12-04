@@ -59,6 +59,7 @@ import { getKillSwitch } from "./kill-switch";
 import { getMessage } from "./i18n";
 import { parseJwtClaims } from "./jwt-claims";
 import { notificationsGranted } from "./alerts-permission";
+import { clearGeoSyncPosition } from "./geo-sync";
 import {
 	isOutOfData,
 	clearOutOfDataBadge,
@@ -437,6 +438,9 @@ async function failedRun(
 	// the kill switch is off: browse without the proxy rather than through one
 	// that does not answer
 	await proxyManager.disable();
+	// as at a disconnect (bridge/background.ts): the geolocation override stops
+	// reporting a location that nothing is exiting through any more
+	await clearGeoSyncPosition();
 	await chrome.storage.local.remove([STORAGE_KEY_PROXY_HEALTH_FAILURES, STORAGE_KEY_PROXY_HEALTH_FAILED_AT]);
 	await chrome.storage.local.set({ [STORAGE_KEY_PROXY_FALLBACK_AT]: at });
 	notify("health");
