@@ -42,6 +42,13 @@ export const GEO_REQUEST_EVENT = "urnetwork:geo-config-request";
  */
 export const GEO_POSITION_MAX_AGE_MS = 6 * 60 * 60 * 1000;
 
+/** Whether a position written at `updatedAt` still counts at `now`. Pages are
+ * told it, and the popup shows it, only while it does. */
+export function geoPositionCounts(updatedAt: unknown, now: number): boolean {
+	const writtenAt = Number(updatedAt);
+	return Number.isFinite(writtenAt) && now - writtenAt <= GEO_POSITION_MAX_AGE_MS;
+}
+
 /**
  * Accuracy radius reported for a city / region centroid, in meters. These are
  * honest: the coordinate is the centroid of the provider's city or region, not

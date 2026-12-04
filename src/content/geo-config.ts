@@ -19,10 +19,10 @@
 // times out and restores the native methods.
 import {
 	GEO_CONFIG_EVENT,
-	GEO_POSITION_MAX_AGE_MS,
 	GEO_REQUEST_EVENT,
 	STORAGE_KEY_GEO_ENABLED,
 	STORAGE_KEY_GEO_POSITION,
+	geoPositionCounts,
 	type GeoConfigFrame,
 	type GeoOverrideConfig,
 	type GeoSyncPosition,
@@ -57,14 +57,11 @@ function toConfig(enabled: boolean, raw: unknown): GeoOverrideConfig {
 	const lat = Number(position.lat);
 	const lon = Number(position.lon);
 	const accuracy = Number(position.accuracy);
-	const updatedAt = Number(position.updatedAt);
 	if (!Number.isFinite(lat) || lat < -90 || lat > 90) return { active: false };
 	if (!Number.isFinite(lon) || lon < -180 || lon > 180) return { active: false };
 	if (!Number.isFinite(accuracy) || accuracy <= 0) return { active: false };
 	// a position nobody has refreshed in hours is not where traffic exits any more
-	if (!Number.isFinite(updatedAt) || Date.now() - updatedAt > GEO_POSITION_MAX_AGE_MS) {
-		return { active: false };
-	}
+	if (!geoPositionCounts(position.updatedAt, Date.now())) return { active: false };
 	return { active: true, lat, lon, accuracy };
 }
 

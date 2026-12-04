@@ -22,6 +22,7 @@ import { getMessage, locationDisplayName } from "@/utils/i18n";
 import type { ConnectLocation } from "@/utils/sdk-types";
 import { chromeStorageAdapter } from "@/utils/storage-adapter";
 import { fetchIpInfo, type IpInfo } from "@/utils/ip-info";
+import { REACHABLE, addressChanged, reachabilityAfterIpCheck, reachabilityAtStatus } from "@/utils/ip-reachability";
 import { useConnectionManager } from "@/utils/use-connection-manager";
 import { useAlertsPermission } from "@/utils/use-alerts-permission";
 import { useProviderListEnhanced, type RegionGroup } from "@/utils/use-provider-list-enhanced";
@@ -97,8 +98,8 @@ export const ConnectScreen: React.FC = () => {
 	const [selectedLocation, setSelectedLocation] =
 		useState<ConnectLocation | null>(null);
 	const [isLoggingOut, setIsLoggingOut] = useState(false);
-	const ipFailCountRef = useRef(0);
-	const [proxyActiveButUnreachable, setProxyActiveButUnreachable] = useState(false);
+	// the popup's own sign that the set proxy carries nothing (utils/ip-reachability.ts)
+	const [reachability, setReachability] = useState(REACHABLE);
 	// the stored kill switch, unread (null) until it is read: the toggle shows
 	// neither state before then (it is off unless the user turned it on)
 	const [killSwitch, setKillSwitch] = useState<SettingToggleState>(UNREAD);
@@ -192,41 +193,43 @@ export const ConnectScreen: React.FC = () => {
 
 	const statusRef = useRef(status);
 	useEffect(() => { statusRef.current = status; }, [status]);
+	// the newest ip check: an older one that answers late says nothing
+	const ipCheckRef = useRef(0);
 
-	const refreshIpInfo = useCallback(async () => {
+	const refreshIpInfo = useCallback(async (changed = false) => {
+		const check = ++ipCheckRef.current;
 		try {
-			const info = await fetchIpInfo();
+			const info = await fetchIpInfo(changed);
+			if (check !== ipCheckRef.current) return;
 			setIpInfo(info);
 			setIpInfoError(false);
-			const currentlyActive = statusRef.current === "connected" || statusRef.current === "degraded";
-			if (currentlyActive && info.connectedToNetwork) {
-				ipFailCountRef.current = 0;
-				setProxyActiveButUnreachable(false);
-			} else if (currentlyActive && !info.connectedToNetwork) {
-				ipFailCountRef.current++;
-				if (ipFailCountRef.current >= 3) setProxyActiveButUnreachable(true);
-			} else {
-				ipFailCountRef.current = 0;
-				setProxyActiveButUnreachable(false);
-			}
+			setReachability((state) => reachabilityAfterIpCheck(state, statusRef.current, info.connectedToNetwork));
 		} catch {
+			if (check !== ipCheckRef.current) return;
 			setIpInfoError(true);
-		} finally {
-			setIpInfoLoading(false);
 		}
+		setIpInfoLoading(false);
 	}, []);
 
 	useEffect(() => {
 		// refreshIpInfo sets state only after its fetch answers
 		// eslint-disable-next-line react-hooks/set-state-in-effect
 		refreshIpInfo();
-		ipPollRef.current = setInterval(refreshIpInfo, 15_000);
+		ipPollRef.current = setInterval(() => refreshIpInfo(), 15_000);
 		return () => { if (ipPollRef.current !== null) clearInterval(ipPollRef.current); };
 	}, [refreshIpInfo]);
 
+	// the address of another connection goes, and is read again
+	const ipStatusRef = useRef(status);
 	useEffect(() => {
-		// eslint-disable-next-line react-hooks/set-state-in-effect
-		if (status === "connected" || status === "idle") refreshIpInfo();
+		const changed = addressChanged(ipStatusRef.current, status);
+		ipStatusRef.current = status;
+		if (changed) {
+			// eslint-disable-next-line react-hooks/set-state-in-effect
+			setIpInfo(null);
+			setIpInfoLoading(true);
+		}
+		if (changed || status === "connected" || status === "idle") refreshIpInfo(changed);
 	}, [status, refreshIpInfo]);
 
 	useEffect(() => {
@@ -234,11 +237,8 @@ export const ConnectScreen: React.FC = () => {
 	}, [status, loadingLocationsError, retry]);
 
 	useEffect(() => {
-		if (status === "idle") {
-			ipFailCountRef.current = 0;
-			// eslint-disable-next-line react-hooks/set-state-in-effect
-			setProxyActiveButUnreachable(false);
-		}
+		// eslint-disable-next-line react-hooks/set-state-in-effect
+		setReachability((state) => reachabilityAtStatus(state, status));
 	}, [status]);
 
 	// ── load persisted state on mount ────────────────────────────────────────
@@ -567,7 +567,7 @@ export const ConnectScreen: React.FC = () => {
 						</div>
 					)}
 
-					{proxyActiveButUnreachable && !isDegraded && !isOutOfBalance && (
+					{reachability.unreachable && !isDegraded && !isOutOfBalance && (
 						<p className="mt-2 text-xs" style={{ color: "var(--ur-color-yellow-light)" }}>
 							{getMessage("extension_proxy_active_network_unreachable")}
 						</p>

@@ -138,6 +138,7 @@ describe("the install's client at the proxy cap and after the server removed it"
 			proxy_config_result: null,
 			error: { message: RATE_MESSAGE, client_limit_exceeded: true, upgrade_required: true },
 		}));
+		h.chrome.seedStorage({ geo_sync_enabled: true, geo_sync_position: { lat: 52.52, lon: 13.4, updatedAt: Date.now() } });
 
 		const res = await app.request("CONNECT", { locationId: "location-2" });
 
@@ -145,6 +146,8 @@ describe("the install's client at the proxy cap and after the server removed it"
 		expect(h.api.removeNetworkClient).toHaveBeenCalledWith(clientId(1), JWT);
 		expect(h.chrome.getStored("bridge_session")).toBeUndefined();
 		expect(h.chrome.proxyValue()).toEqual(SYSTEM_PROXY);
+		// off the proxy: pages are told no provider's location
+		expect(h.chrome.getStored("geo_sync_position")).toBeUndefined();
 		expect(app.events).toContainEqual(
 			expect.objectContaining({ event: "SESSION_CHANGED", payload: expect.objectContaining({ reason: "disconnect" }) }),
 		);

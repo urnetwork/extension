@@ -18,6 +18,7 @@ import {
 	GEO_REGION_ACCURACY_M,
 	STORAGE_KEY_GEO_ENABLED,
 	STORAGE_KEY_GEO_POSITION,
+	geoPositionCounts,
 	type GeoSyncPosition,
 } from "../content/geo-protocol";
 
@@ -143,12 +144,15 @@ export async function setGeoSyncEnabled(enabled: boolean): Promise<void> {
 	await clearGeoSyncPosition();
 }
 
+/** The stored position, or null for none. One too old to count is none, as it is
+ * for the pages (content/geo-config.ts). */
 export async function getGeoSyncPosition(): Promise<GeoSyncPosition | null> {
 	try {
 		const stored = await chrome.storage.local.get(STORAGE_KEY_GEO_POSITION);
 		const raw = stored[STORAGE_KEY_GEO_POSITION];
 		if (!raw || typeof raw !== "object") return null;
-		return raw as GeoSyncPosition;
+		const position = raw as GeoSyncPosition;
+		return geoPositionCounts(position.updatedAt, Date.now()) ? position : null;
 	} catch {
 		return null;
 	}

@@ -8,7 +8,10 @@
 // arrives within that time of a counted failure starts no check, so a burst of
 // proxy errors in an outage (each page's requests, and the probe's own) counts
 // once, and the run of failures keeps the one-minute schedule: three failures
-// in a row take about two minutes, as the alarm alone does.
+// in a row take about two minutes, as the alarm alone does. No check runs while
+// the computer sleeps or the browser is closed, so a failure from before that
+// is not in a row with the next one (failureRunMs): the run starts over. The
+// times are the computer's, so one that is set back does not hold a count up.
 //
 // What a run of failures does depends on the kill switch (owner, 2026-10-02:
 // off by default):
@@ -56,6 +59,7 @@ import { getKillSwitch } from "./kill-switch";
 import { getMessage } from "./i18n";
 import { parseJwtClaims } from "./jwt-claims";
 import { notificationsGranted } from "./alerts-permission";
+import { clearGeoSyncPosition } from "./geo-sync";
 import {
 	isOutOfData,
 	clearOutOfDataBadge,
@@ -88,6 +92,12 @@ export type ProxyHealthSettings = {
 	// and before a proxy error starts a check. Under the one-minute schedule,
 	// so a late alarm still counts.
 	failureSpacingMs: number;
+	// ms after a counted failure within which the next one is in a row with it;
+	// later, the checks stood still meanwhile (the computer slept, the browser
+	// was closed) and the run starts over. Over two checks of the one-minute
+	// schedule, so a late alarm does not break a run. Non-positive never starts
+	// it over.
+	failureRunMs: number;
 	// ms the first check after a connect probes for before it gives up, which
 	// is how long the popup shows Connecting at most; each probe is cut to the
 	// time left. Non-positive: no check, Connected once the proxy is set.
@@ -104,6 +114,7 @@ export function defaultProxyHealthSettings(): ProxyHealthSettings {
 		// brief network loss recovers inside it
 		failuresBeforeFallback: 3,
 		failureSpacingMs: 45_000,
+		failureRunMs: 180_000,
 		// a new client usually answers within seconds; this leaves room for two
 		// whole probes and a few quick ones, and keeps a proxy that never
 		// answers from holding the popup at Connecting for long
@@ -161,6 +172,22 @@ function currentGeneration(): () => boolean {
 }
 
 type Failures = { count: number; at: number | null };
+
+// Whether `at` is right after a counted failure, which the failure then counts
+// with. A failure ahead of `at` is a clock that was set back: not right after.
+function rightAfterFailure(failures: Failures, at: number, settings: ProxyHealthSettings): boolean {
+	if (failures.at === null) return false;
+	const since = at - failures.at;
+	return 0 <= since && since < settings.failureSpacingMs;
+}
+
+// The failures in a row that a failure at `at` adds to: none once the checks
+// stood still since the last one. A clock that was set back says nothing about
+// that, and keeps them.
+function failuresInARow(failures: Failures, at: number, settings: ProxyHealthSettings): number {
+	if (failures.at === null || settings.failureRunMs <= 0) return failures.count;
+	return settings.failureRunMs < at - failures.at ? 0 : failures.count;
+}
 
 async function loadFailures(): Promise<Failures> {
 	const result = await chrome.storage.local.get([
@@ -384,11 +411,11 @@ async function failedRun(
 		tellPopup("failing");
 	}
 
-	if (failuresBefore.at !== null && at - failuresBefore.at < settings.failureSpacingMs) {
+	if (rightAfterFailure(failuresBefore, at, settings)) {
 		// counted already: a burst counts once
 		return "failing";
 	}
-	const failures = failuresBefore.count + 1;
+	const failures = failuresInARow(failuresBefore, at, settings) + 1;
 	await chrome.storage.local.set({
 		[STORAGE_KEY_PROXY_HEALTH_FAILURES]: failures,
 		[STORAGE_KEY_PROXY_HEALTH_FAILED_AT]: at,
@@ -411,6 +438,9 @@ async function failedRun(
 	// the kill switch is off: browse without the proxy rather than through one
 	// that does not answer
 	await proxyManager.disable();
+	// as at a disconnect (bridge/background.ts): the geolocation override stops
+	// reporting a location that nothing is exiting through any more
+	await clearGeoSyncPosition();
 	await chrome.storage.local.remove([STORAGE_KEY_PROXY_HEALTH_FAILURES, STORAGE_KEY_PROXY_HEALTH_FAILED_AT]);
 	await chrome.storage.local.set({ [STORAGE_KEY_PROXY_FALLBACK_AT]: at });
 	notify("health");
@@ -534,8 +564,7 @@ export function requestHealthCheck(
 	if (running) return running;
 	const run = (async (): Promise<ProxyHealthOutcome> => {
 		if (trigger === "proxy_error") {
-			const { at } = await loadFailures();
-			if (at !== null && now() - at < settings.failureSpacingMs) return "skipped";
+			if (rightAfterFailure(await loadFailures(), now(), settings)) return "skipped";
 		}
 		return performHealthCheck(notify, settings, now);
 	})();
