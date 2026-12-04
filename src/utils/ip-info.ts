@@ -21,9 +21,15 @@ const IP_INFO_RATE_LIMIT_MS = 500;
 let lastFetchAt = 0;
 let lastResult: IpInfo | null = null;
 
-export async function fetchIpInfo(): Promise<IpInfo> {
+/**
+ * The address the browser shows, at most one read every IP_INFO_RATE_LIMIT_MS.
+ * `changed`: the proxy changed since, so the last answer is another connection's
+ * and it is read again.
+ */
+export async function fetchIpInfo(changed = false): Promise<IpInfo> {
 	const now = Date.now();
-	if (now - lastFetchAt < IP_INFO_RATE_LIMIT_MS && lastResult !== null) {
+	const since = now - lastFetchAt;
+	if (!changed && 0 <= since && since < IP_INFO_RATE_LIMIT_MS && lastResult !== null) {
 		return lastResult;
 	}
 	lastFetchAt = now;
