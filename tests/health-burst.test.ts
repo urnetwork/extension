@@ -198,4 +198,57 @@ describe("requestHealthCheck", () => {
 		schedule.advance(1_000);
 		expect(await health.requestHealthCheck("proxy_error", () => {}, settings, schedule.now)).toBe("failing");
 	});
+
+	// No check runs while the computer sleeps or the browser is closed. Two
+	// failures before that and one right after, as the network came back up, took
+	// the proxy off: the browser went direct hours after it last failed.
+	it("failures from before the computer slept are not in a row with the next", async () => {
+		vi.stubGlobal("fetch", async () => {
+			throw new Error("unreachable");
+		});
+		const schedule = minuteSchedule(health);
+		expect(await schedule.check()).toBe("failing");
+		expect(await schedule.check()).toBe("failing");
+		expect(mock.getStored("proxy_health_failures")).toBe(2);
+
+		schedule.advance(8 * 60 * 60 * 1000);
+		const notify = vi.fn();
+		expect(await schedule.check(notify)).toBe("failing");
+		expect(mock.getStored("proxy_health_failures")).toBe(1);
+		expect(mock.proxyValue()).toEqual(OUR_PROXY);
+		expect(notify).not.toHaveBeenCalled();
+
+		// an outage that goes on takes its three checks from here
+		expect(await schedule.check(notify)).toBe("failing");
+		expect(await schedule.check(notify)).toBe("fell_back");
+	});
+
+	it("a late alarm does not break a run of failures", async () => {
+		vi.stubGlobal("fetch", async () => {
+			throw new Error("unreachable");
+		});
+		const schedule = minuteSchedule(health);
+		expect(await schedule.check()).toBe("failing");
+		// one check missed
+		schedule.advance(60_000);
+		expect(await schedule.check()).toBe("failing");
+		schedule.advance(60_000);
+		expect(await schedule.check()).toBe("fell_back");
+	});
+
+	// The count and the proxy errors' spacing were held until the clock had caught
+	// up, and the popup said Connected over a proxy that did not answer.
+	it("a clock set back does not hold the count", async () => {
+		vi.stubGlobal("fetch", async () => {
+			throw new Error("unreachable");
+		});
+		const schedule = minuteSchedule(health);
+		expect(await schedule.check()).toBe("failing");
+		schedule.advance(-60 * 60 * 1000);
+		expect(await health.requestHealthCheck("proxy_error", () => {}, health.defaultProxyHealthSettings(), schedule.now)).toBe(
+			"failing",
+		);
+		expect(mock.getStored("proxy_health_failures")).toBe(2);
+		expect(await schedule.check()).toBe("fell_back");
+	});
 });
