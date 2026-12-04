@@ -179,11 +179,67 @@ describe("out of data", () => {
 		expect(await schedule.check()).toBe("healthy");
 		expect(notifications.clear).toHaveBeenCalledWith("urnetwork-out-of-data");
 
-		// the next episode notifies again
+		// an episode 10 minutes or more after the last one ended notifies again
+		schedule.advance(9 * 60_000);
 		vi.stubGlobal("fetch", async () => {
 			throw new Error("refused");
 		});
 		await schedule.check();
+		expect(notifications.create).toHaveBeenCalledTimes(2);
+	});
+
+	// Near the end of the data, episodes come and go, and each one popped up a
+	// new notification. One that starts within 10 minutes of the last one ending
+	// shows on the badge and in the popup, with no new notification (the sdk's
+	// quiet time, owner 2026-12-04).
+	it("an episode soon after the last one ended posts no new notification", async () => {
+		const notifications = allowNotifications(true);
+		const badge = toolbarBadge();
+		const refused = async () => {
+			throw new Error("refused");
+		};
+
+		await schedule.check();
+		expect(notifications.create).toHaveBeenCalledTimes(1);
+
+		// data back for a minute, then out again: quiet, as often as it goes on
+		for (let i = 0; i < 3; i++) {
+			vi.stubGlobal("fetch", async () => ({ ok: true }));
+			expect(await schedule.check()).toBe("healthy");
+			expect(badge.text()).toBe("");
+			vi.stubGlobal("fetch", refused);
+			expect(await schedule.check()).toBe("out_of_balance");
+			expect(badge.text()).toBe("!");
+			expect(popupReports()).toContainEqual({ type: "PROXY_HEALTH", outcome: "out_of_balance", plan: "free" });
+			expect(h.chrome.getStored("proxy_out_of_balance")).toMatchObject({ notified: true });
+		}
+		for (let i = 0; i < 3; i++) await schedule.check();
+		expect(notifications.create).toHaveBeenCalledTimes(1);
+
+		// a disconnect ends one too (bridge/background.ts, on the computer's clock
+		// there), and a reconnect into the same refusal is quiet
+		await health.clearProxyHealth(schedule.now());
+		expect(badge.text()).toBe("");
+		await h.bridge.connectFromPopup(undefined);
+		expect(await schedule.check()).toBe("out_of_balance");
+		expect(notifications.create).toHaveBeenCalledTimes(1);
+	});
+
+	it("an episode after 00:00 UTC, when the free data refreshes, notifies", async () => {
+		const notifications = allowNotifications(true);
+		const midnight = Date.UTC(2026, 10, 12, 0, 0, 0);
+		schedule.advance(midnight - 3 * 60_000 - schedule.now());
+
+		// out at 23:58, data back at 23:59, out again at 00:00
+		await schedule.check();
+		vi.stubGlobal("fetch", async () => ({ ok: true }));
+		expect(await schedule.check()).toBe("healthy");
+		vi.stubGlobal("fetch", async () => {
+			throw new Error("refused");
+		});
+		await schedule.check();
+
+		expect(schedule.now()).toBe(midnight);
 		expect(notifications.create).toHaveBeenCalledTimes(2);
 	});
 

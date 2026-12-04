@@ -28,6 +28,10 @@ export type OutOfBalanceEpisode = {
 
 export const STORAGE_KEY_PROXY_HEALTH_REPORT = "proxy_health_report";
 export const STORAGE_KEY_OUT_OF_BALANCE = "proxy_out_of_balance";
+// when the last out-of-balance episode ended and its badge and notification
+// went away, ms: the next one is quiet if it comes back soon after
+// (utils/proxy-health.ts holdOutOfBalance)
+export const STORAGE_KEY_OUT_OF_BALANCE_ENDED_AT = "proxy_out_of_balance_ended_at";
 // set while the first check after a connect runs (utils/proxy-health.ts
 // checkAfterConnect), so that a popup opened during it shows Connecting and
 // asks the background for its outcome. Kept after a background that stopped
@@ -67,6 +71,13 @@ export async function outOfBalanceEpisode(): Promise<OutOfBalanceEpisode | null>
 		since: typeof value.since === "number" ? value.since : 0,
 		notified: value.notified === true,
 	};
+}
+
+/** When the last out-of-balance episode ended, ms, or null if none did. */
+export async function outOfBalanceEndedAt(): Promise<number | null> {
+	const result = await chrome.storage.local.get(STORAGE_KEY_OUT_OF_BALANCE_ENDED_AT);
+	const value = result[STORAGE_KEY_OUT_OF_BALANCE_ENDED_AT];
+	return typeof value === "number" && Number.isFinite(value) ? value : null;
 }
 
 /** The report that holds, with the plan of an out-of-balance one. */

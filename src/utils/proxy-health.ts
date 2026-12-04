@@ -33,10 +33,13 @@
 // icon a "!", and one browser notification is posted once the browser allows
 // it: the user turned alerts on in the popup (utils/alerts-permission.ts),
 // before the episode or during it. A permission taken back during the episode
-// lets a later grant post it anew (utils/out-of-balance.ts). Nothing falls
-// back to direct for it. The episode ends with a passing check, a balance that
-// has data again, a connect or a disconnect; while it lasts, a balance that
-// does not come back keeps it.
+// lets a later grant post it anew (utils/out-of-balance.ts). An episode that
+// starts within 10 minutes of the last one ending posts no new notification
+// (the sdk's quiet time, owner 2026-12-04): near the end of the data, episodes
+// come and go, and the badge and the popup show each one. Each day's new run
+// out still notifies. Nothing falls back to direct for it. The episode ends
+// with a passing check, a balance that has data again, a connect or a
+// disconnect; while it lasts, a balance that does not come back keeps it.
 //
 // A connect from the popup is not Connected until its first check passes
 // (checkAfterConnect, extension#27): setting the proxy does not mean it carries
@@ -70,13 +73,16 @@ import {
 } from "./out-of-balance";
 import {
 	STORAGE_KEY_OUT_OF_BALANCE,
+	STORAGE_KEY_OUT_OF_BALANCE_ENDED_AT,
 	STORAGE_KEY_PROXY_CONNECT_CHECK,
 	STORAGE_KEY_PROXY_HEALTH_REPORT,
+	outOfBalanceEndedAt,
 	outOfBalanceEpisode,
 	type OutOfBalanceEpisode,
 	type OutOfBalancePlan,
 	type ProxyHealthReport,
 } from "./proxy-health-report";
+import { insufficientBalanceNoticeAlerts } from "@urnetwork/sdk/client";
 import { subscriptionBalance } from "../bridge/api";
 import type { FirefoxGlobal } from "../types/firefox-webext";
 
@@ -207,7 +213,7 @@ async function loadFailures(): Promise<Failures> {
  * episode, the report a popup would open to, and a run in progress's right to
  * record (a connect or disconnect).
  */
-export async function clearProxyHealth(): Promise<void> {
+export async function clearProxyHealth(now: number = Date.now()): Promise<void> {
 	healthGeneration++;
 	const episode = await outOfBalanceEpisode();
 	await chrome.storage.local.remove([
@@ -220,6 +226,7 @@ export async function clearProxyHealth(): Promise<void> {
 	]);
 	proxyManager.setTrafficHold(false);
 	if (episode) {
+		await chrome.storage.local.set({ [STORAGE_KEY_OUT_OF_BALANCE_ENDED_AT]: now });
 		await clearOutOfDataNotification();
 		await clearOutOfDataBadge();
 	}
@@ -293,15 +300,18 @@ async function readBalance(): Promise<{ outOfData: boolean; plan: OutOfBalancePl
 // Starts or carries on an out-of-balance episode: no fallback and no failure
 // counted, the proxy holds the traffic, the popup is told, the toolbar badge
 // shows it, and the one notification is posted once the browser allows it.
+// An episode that starts soon after the last one ended is quiet (the sdk's
+// quiet time): it counts as notified, so it posts no new notification.
 async function holdOutOfBalance(
 	plan: OutOfBalancePlan,
 	episode: OutOfBalanceEpisode | null,
 	now: number,
 ): Promise<ProxyHealthOutcome> {
+	const quiet = !episode && !insufficientBalanceNoticeAlerts(await outOfBalanceEndedAt(), now);
 	const next: OutOfBalanceEpisode = {
 		plan,
 		since: episode?.since ?? now,
-		notified: episode?.notified ?? false,
+		notified: episode?.notified ?? quiet,
 	};
 	proxyManager.setTrafficHold(true);
 	// every run, so a browser restart that dropped the badge gets it back
@@ -325,8 +335,9 @@ async function holdOutOfBalance(
 }
 
 // the balance has data again, or a check passed: the episode is over
-async function endOutOfBalance(): Promise<void> {
+async function endOutOfBalance(now: number): Promise<void> {
 	await chrome.storage.local.remove([STORAGE_KEY_OUT_OF_BALANCE, STORAGE_KEY_PROXY_HEALTH_REPORT]);
+	await chrome.storage.local.set({ [STORAGE_KEY_OUT_OF_BALANCE_ENDED_AT]: now });
 	proxyManager.setTrafficHold(false);
 	await clearOutOfDataNotification();
 	await clearOutOfDataBadge();
@@ -362,7 +373,7 @@ export async function performHealthCheck(
 	const episode = await outOfBalanceEpisode();
 	if (await probe(settings)) {
 		if (episode) {
-			await endOutOfBalance();
+			await endOutOfBalance(now());
 		}
 		if (0 < failuresBefore.count || failuresBefore.at !== null || episode) {
 			// a report is only ever kept after failures, so this ends it too
@@ -407,7 +418,7 @@ async function failedRun(
 		}
 		// data is back, and the proxy still does not answer: a failure like any,
 		// and the popup leaves the alert for the state such a failure shows
-		await endOutOfBalance();
+		await endOutOfBalance(at);
 		tellPopup("failing");
 	}
 
