@@ -24,6 +24,7 @@ import { chromeStorageAdapter } from "@/utils/storage-adapter";
 import { fetchIpInfo, type IpInfo } from "@/utils/ip-info";
 import { REACHABLE, addressChanged, reachabilityAfterIpCheck, reachabilityAtStatus } from "@/utils/ip-reachability";
 import { useConnectionManager } from "@/utils/use-connection-manager";
+import { useNetworkRetry } from "@/utils/use-network-retry";
 import { useAlertsPermission } from "@/utils/use-alerts-permission";
 import { useProviderListEnhanced, type RegionGroup } from "@/utils/use-provider-list-enhanced";
 import {
@@ -307,6 +308,13 @@ export const ConnectScreen: React.FC = () => {
 		[connect],
 	);
 
+	// A failed connect tries again by itself when the network changes, as
+	// Retry does (utils/network-retry.ts). The user's own Retry starts the
+	// count over.
+	const networkRetry = useNetworkRetry(status === "error" && connectionError !== null, status === "connected", () => {
+		void handleConnect(selectedLocation ?? undefined);
+	});
+
 	const handleDisconnect = useCallback(async () => {
 		await disconnect();
 	}, [disconnect]);
@@ -578,7 +586,13 @@ export const ConnectScreen: React.FC = () => {
 							<span className="text-xs flex-1" style={{ color: "var(--ur-color-coral)" }}>
 								{connectionError}
 							</span>
-							<UrButton variant="secondary" onClick={() => handleConnect(selectedLocation ?? undefined)}>
+							<UrButton
+								variant="secondary"
+								onClick={() => {
+									networkRetry.reset();
+									void handleConnect(selectedLocation ?? undefined);
+								}}
+							>
 								<UrText variant="small">{getMessage("retry")}</UrText>
 							</UrButton>
 						</div>
