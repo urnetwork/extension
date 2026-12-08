@@ -355,6 +355,7 @@ describe("the extension's own sign-in", () => {
 		};
 
 		it("a new token sets it between 40% and 50% of the token's lifetime; no token clears it", async () => {
+			vi.spyOn(Date, "now").mockReturnValue(T0_S * 1000);
 			const token = networkToken({ network_id: NETWORK_ID, session_id: SESSION_NEW }, T0_S);
 			changeToken(token);
 			await settle();
@@ -552,6 +553,7 @@ describe("the renewal alarm at service worker start", () => {
 	}
 
 	it("a stored sign-in without an alarm gets one in its renewal window", async () => {
+		vi.spyOn(Date, "now").mockReturnValue(T0_S * 1000);
 		const mock = await startWorker((m) => m.seedStorage({ by_jwt: OLD_TOKEN }));
 		expectAlarmInWindow(mock, OLD_TOKEN);
 	});

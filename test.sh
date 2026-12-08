@@ -8,6 +8,10 @@
 set -e
 cd "$(dirname "$0")"
 
+# The release runs the extension tests before building the sibling JS SDK.
+# Its source is type-checked with the SDK's own React dev dependencies.
+npm ci --prefix ../sdk/js --include=dev
+
 # make sure the toolchain is present (fresh checkout / CI); prefer the
 # lockfile-exact install
 if [ ! -d node_modules ]; then
