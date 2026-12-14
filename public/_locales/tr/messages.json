@@ -115,6 +115,10 @@
     "message": "Tarayıcı hâlâ önceki konuma bağlı.",
     "description": "Browser extension popup, under the reason a location change failed: the change did not happen, and the browser stays connected through the proxy and the location it had before."
   },
+  "extension_no_seal": {
+    "message": "Uzantının mühürlü bir oturumu yok: bağlantı sunucularımızda sona erer. Bir cihaz URnetwork uygulamasını çalıştırabiliyorsa en gizli yol uygulamadır.",
+    "description": "Browser extension popup, under the status line while connected. The extension's traffic goes through a hosted HTTPS proxy, whose end of the connection runs inside the operator, so it has no sealed session; the native apps are the most private path. The same words as site_https_socks_no_seal and site_wireguard_no_seal. Keep URnetwork as is."
+  },
   "extension_out_of_data_alerts_note": {
     "message": "Veriniz bittiğinde bildirim alın.",
     "description": "Browser extension popup, under the settings toggles, beside the Turn on alerts button (extension_turn_on_alerts): what the alerts are. Once the user allows it, the browser shows one notification when the account's data runs out, also while the popup is closed."

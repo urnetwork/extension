@@ -205,6 +205,36 @@ describe("popup connect screen", () => {
 		expect(html).not.toContain(message("extension_location_unchanged"));
 	});
 
+	// Owner, 2026-12-14 ("go ahead"): while connected the browser's traffic goes
+	// through a hosted HTTPS proxy, whose end of the connection runs on our
+	// servers, so the status line has the note ur.io gives every hosted proxy:
+	// no sealed session, and the app is the most private path.
+	it("connected: under the status line, the note that the extension has no sealed session", () => {
+		const NO_SEAL = 'data-testid="no-seal-note"';
+		expect(message("extension_no_seal")).toBe(
+			"The extension has no sealed session: the connection ends on our servers. Where a device can run the URnetwork app, the app is the most private path.",
+		);
+		connection.status = "connected";
+
+		const html = render();
+
+		expect(count(html, NO_SEAL)).toBe(1);
+		const note = html.match(/data-testid="no-seal-note"[^>]*>([^<]*)</)?.[1];
+		expect(note).toBe(message("extension_no_seal"));
+		expect(html.indexOf(NO_SEAL)).toBeGreaterThan(html.indexOf('data-testid="connection-status"'));
+
+		// translated, in the reader's language
+		mock.setLocale("de");
+		expect(render()).toContain(message("extension_no_seal", "de"));
+		expect(message("extension_no_seal", "de")).not.toBe(message("extension_no_seal"));
+
+		// not while nothing goes through the proxy, nor before the state is read
+		for (const status of ["loading", "idle", "connecting", "error"] as ConnectionStatus[]) {
+			connection.status = status;
+			expect(count(render(), NO_SEAL), status).toBe(0);
+		}
+	});
+
 	it("a location change that failed with the previous proxy still set: Connected, the reason, Disconnect", () => {
 		connection.status = "connected";
 		connection.error = NO_PROVIDERS;

@@ -691,6 +691,15 @@ export const ConnectScreen: React.FC = () => {
 							{statusLabel}
 						</span>
 					</div>
+					{/* While connected, the browser's traffic goes through a hosted
+					    HTTPS proxy, whose end of the connection runs on our servers:
+					    no sealed session, and the apps are the most private path, as
+					    ur.io says of every hosted proxy (owner, 2026-12-14) */}
+					{isActive && (
+						<p className="mt-1 ps-4 text-[10px] opacity-50 leading-tight" data-testid="no-seal-note">
+							{getMessage("extension_no_seal")}
+						</p>
+					)}
 				</div>
 			</div>
 
