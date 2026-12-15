@@ -35,6 +35,10 @@
     "message": "المدن",
     "description": "Provider list group title for cities"
   },
+  "close": {
+    "message": "إغلاق",
+    "description": "Billing errors. Every one is shown to the user WITH a remedy: a payment error they cannot see is a payment error they will hit again."
+  },
   "connect": {
     "message": "اربط",
     "description": "Button text to connect to URnetwork VPN"
@@ -55,13 +59,25 @@
     "message": "الدول",
     "description": "Provider list group title for countries"
   },
+  "crypto_term_renew": {
+    "message": "تجديد",
+    "description": "Button on the notice that a crypto-paid year of Pro has ended: opens the plan picker to pay for another year."
+  },
   "data_limit_reached": {
     "message": "تم بلوغ حد البيانات",
     "description": "Alert title and status line on the connect screen, and the title of a local notification, when the server refuses a paying account's connection because a data limit was reached (a per-device data cap or the plan's data), not because the account has no balance. Short."
   },
+  "data_low_body": {
+    "message": "المتبقي: {remaining}. تتجدد البيانات المجانية بعد {time}. يضيف UR Pro مساحة 10 TiB شهريًا.",
+    "description": "Body of the low-data banner (data_low_title) and of its notification. {remaining} is the free data left today, preformatted with its unit (e.g. 1.2 GiB); {time} is the time left until the free data is granted again at 00:00 UTC, as a compact duration (e.g. 5h 12m), as in insufficient_balance_refreshes_in. Keep UR Pro and TiB as they are."
+  },
+  "data_low_title": {
+    "message": "استُخدم معظم بيانات اليوم المجانية",
+    "description": "Banner title for a free account when no more than 20% of today's free daily data is left, and the title of its optional local notification (at most once a day). Its action is Get Pro. Free accounts only."
+  },
   "devices": {
     "message": "الأجهزة",
-    "description": "Provider list group title for devices"
+    "description": "Provider list group title for devices; also the desktop menu bar and tray menu's submenu that lists the network's devices"
   },
   "disconnect": {
     "message": "قطع الاتصال",
@@ -283,9 +299,29 @@
     "message": "اسم الشبكة مستخدم بالفعل",
     "description": "Error for network name input to display when a network name is already taken."
   },
+  "offer_cta_start_trial_percent_off": {
+    "message": "ابدأ التجربة المجانية مع خصم {percent}% على سنتك الأولى",
+    "description": "Onboarding offer screen, and the plan picker while the welcome offer is active: the single primary button. The number is the percent off the first year (the welcome offer is 25% off the first year; this replaces the old \"3 months free\" wording)."
+  },
   "other": {
     "message": "آخر",
     "description": "Used in Main/Account/Wallets/ConnectWalletSheet/ConnectWalletSheetView.swift."
+  },
+  "out_of_data_buy_data_disconnect_note": {
+    "message": "سيُقطع اتصالك حتى تتمكن الصفحة من التحميل.",
+    "description": "Shown when \"Buy data\" (out_of_data_buy_data) disconnects a tunnel that is holding traffic at the data limit before opening ur.io/buy-data (off-store builds). At the data limit a running tunnel holds all traffic, so the page could not load without disconnecting first. Not shown when the app is not connected. Short, one line."
+  },
+  "out_of_data_free_body": {
+    "message": "يضيف UR Pro مساحة 10 TiB شهريًا، وفئة الجودة من المزوّدين، وملفات تعريف WireGuard وOpenVPN وSOCKS.",
+    "description": "Body under out_of_data_free_title: what UR Pro adds over the free plan, above the welcome offer or the regular free trial. 'The quality tier of providers' is the tier of higher-quality providers that only Pro connects through; 'profiles' are the WireGuard, OpenVPN and SOCKS connection profiles a Pro user creates on ur.io. Keep UR Pro, TiB, WireGuard, OpenVPN and SOCKS as they are. No superlatives, no added claims."
+  },
+  "out_of_data_free_title": {
+    "message": "لقد استخدمت بيانات اليوم المجانية",
+    "description": "Title of the out-of-data screen or sheet when a free account has used today's free daily data (the moment a connection is refused for no balance). Under it the app shows UR Pro: the welcome offer if the network has one, else the regular free trial. Free accounts are not shown data packs here. 'Today' is the UTC day the free data is granted for."
+  },
+  "out_of_data_pro_body": {
+    "message": "لقد استخدمت بيانات خطتك. تبقيك حزمة البيانات متصلًا، وتظل صالحة لمدة عام.",
+    "description": "Body of the out-of-data screen or sheet for a Pro account whose plan data is used up (its title is data_limit_reached). Above Buy data (out_of_data_buy_data; never in App Store or Google Play builds) and Redeem a data code. A data pack is data bought on ur.io; it stays valid for a year."
   },
   "password_label": {
     "message": "كلمة المرور",
@@ -306,6 +342,14 @@
   "plan_account_name": {
     "message": "الحساب: {name}",
     "description": "Shown with the plan (Free or Pro) on the Account screen, the plan card and the subscription screen, and in the purchase confirmation: the account (network) the plan belongs to. The argument is the signed-in network's own name. Customers with several accounts could not tell which one held Pro (support inbox 6546)."
+  },
+  "pro_ending_body": {
+    "message": "لا يتجدد تلقائيًا. جدّد للاحتفاظ بـ Pro.",
+    "description": "Body of the Pro-ending banner (pro_ending_title), beside its Renew button (crypto_term_renew). 'It' is the year of Pro, which does not renew automatically. Keep Pro as is."
+  },
+  "pro_ending_title": {
+    "message": "تنتهي سنة Pro الخاصة بك في {date}",
+    "description": "Banner title, from 14 days before the end, for a year of Pro that does not renew on its own (paid with crypto or USDC on Solana, a gift, granted manually, or any Pro with auto-renew off), and the title of its one local notification at the 14-day mark. Its action is Renew (crypto_term_renew). {date} is the end date, formatted by the app in the reader's locale (e.g. Dec 29, 2026). Keep Pro as is."
   },
   "promoted": {
     "message": "مُروَّج",
@@ -355,6 +399,14 @@
     "message": "توجد جلسات نشطة كثيرة جدًا. على جهاز مسجَّل الدخول إلى هذا الحساب، انتقل إلى الحساب > الجلسات وسجّل الخروج من الجلسات التي لم تعد تستخدمها، ثم حاول مرة أخرى.",
     "description": "Sign-in screens, the browser extension's code sign-in among them: a sign-in, or a sign-in with a code, was refused because the account holds its cap of active sessions (the sdk's SessionErrorCodeLimitReached). This device is not signed in, so the line sends the user to a device that is. Nothing was signed out. 'Account' and 'Sessions' are the names of those screens; keep them as the app names them."
   },
+  "settings_data_plan_alerts": {
+    "message": "تنبيهات البيانات والخطة",
+    "description": "Settings switch (on by default) for the local notifications about data and the plan: today's free data nearly used, and a year of Pro about to end. It controls only the notifications, not the in-app banners. Same words as the Android notification channel (notification_channel_data_plan_alerts)."
+  },
+  "settings_data_plan_alerts_description": {
+    "message": "أعلمني عندما تقترب بيانات اليوم المجانية من النفاد، أو عندما توشك سنة Pro على الانتهاء.",
+    "description": "Under the Data and plan alerts switch (settings_data_plan_alerts) in Settings: what the notifications are. The switch controls only the notifications; the banners show either way. Keep Pro as is."
+  },
   "sign_out": {
     "message": "تسجيل الخروج",
     "description": "Used in NetworkApp.swift."
@@ -370,6 +422,10 @@
   "something_went_wrong": {
     "message": "حدث خطأ ما.",
     "description": "Something went wrong error message"
+  },
+  "start_free_trial": {
+    "message": "بدء التجربة المجانية",
+    "description": "Primary button of the plan picker (onboarding and upgrade): starts the paid plan's free trial. Replaces 'Join the movement'."
   },
   "stay_completely_private_and_anonymous": {
     "message": "ابق خاصًا ومجهول الهوية تمامًا",
@@ -410,5 +466,9 @@
   "verify_input_label": {
     "message": "رمز التحقق",
     "description": "Label for the verification code input field"
+  },
+  "welcome_offer_eyebrow": {
+    "message": "عرض الترحيب",
+    "description": "Onboarding offer screen: the small uppercase eyebrow above the headline."
   }
 }

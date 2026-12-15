@@ -35,6 +35,10 @@
     "message": "도시",
     "description": "Provider list group title for cities"
   },
+  "close": {
+    "message": "닫기",
+    "description": "Billing errors. Every one is shown to the user WITH a remedy: a payment error they cannot see is a payment error they will hit again."
+  },
   "connect": {
     "message": "연결",
     "description": "Button text to connect to URnetwork VPN"
@@ -55,13 +59,25 @@
     "message": "국가",
     "description": "Provider list group title for countries"
   },
+  "crypto_term_renew": {
+    "message": "갱신",
+    "description": "Button on the notice that a crypto-paid year of Pro has ended: opens the plan picker to pay for another year."
+  },
   "data_limit_reached": {
     "message": "데이터 한도에 도달했습니다",
     "description": "Alert title and status line on the connect screen, and the title of a local notification, when the server refuses a paying account's connection because a data limit was reached (a per-device data cap or the plan's data), not because the account has no balance. Short."
   },
+  "data_low_body": {
+    "message": "{remaining} 남았습니다. 무료 데이터는 {time} 후에 갱신됩니다. UR Pro는 매달 10 TiB를 추가로 제공합니다.",
+    "description": "Body of the low-data banner (data_low_title) and of its notification. {remaining} is the free data left today, preformatted with its unit (e.g. 1.2 GiB); {time} is the time left until the free data is granted again at 00:00 UTC, as a compact duration (e.g. 5h 12m), as in insufficient_balance_refreshes_in. Keep UR Pro and TiB as they are."
+  },
+  "data_low_title": {
+    "message": "오늘의 무료 데이터를 대부분 사용했습니다",
+    "description": "Banner title for a free account when no more than 20% of today's free daily data is left, and the title of its optional local notification (at most once a day). Its action is Get Pro. Free accounts only."
+  },
   "devices": {
     "message": "기기",
-    "description": "Provider list group title for devices"
+    "description": "Provider list group title for devices; also the desktop menu bar and tray menu's submenu that lists the network's devices"
   },
   "disconnect": {
     "message": "연결 해제",
@@ -283,9 +299,29 @@
     "message": "이 네트워크 이름은 이미 사용 중입니다",
     "description": "Error for network name input to display when a network name is already taken."
   },
+  "offer_cta_start_trial_percent_off": {
+    "message": "무료 체험 시작 + 첫해 {percent}% 할인",
+    "description": "Onboarding offer screen, and the plan picker while the welcome offer is active: the single primary button. The number is the percent off the first year (the welcome offer is 25% off the first year; this replaces the old \"3 months free\" wording)."
+  },
   "other": {
     "message": "기타",
     "description": "Used in Main/Account/Wallets/ConnectWalletSheet/ConnectWalletSheetView.swift."
+  },
+  "out_of_data_buy_data_disconnect_note": {
+    "message": "페이지를 불러올 수 있도록 연결이 해제됩니다.",
+    "description": "Shown when \"Buy data\" (out_of_data_buy_data) disconnects a tunnel that is holding traffic at the data limit before opening ur.io/buy-data (off-store builds). At the data limit a running tunnel holds all traffic, so the page could not load without disconnecting first. Not shown when the app is not connected. Short, one line."
+  },
+  "out_of_data_free_body": {
+    "message": "UR Pro는 매달 10 TiB, 품질 등급 제공자, WireGuard·OpenVPN·SOCKS 프로필을 추가로 제공합니다.",
+    "description": "Body under out_of_data_free_title: what UR Pro adds over the free plan, above the welcome offer or the regular free trial. 'The quality tier of providers' is the tier of higher-quality providers that only Pro connects through; 'profiles' are the WireGuard, OpenVPN and SOCKS connection profiles a Pro user creates on ur.io. Keep UR Pro, TiB, WireGuard, OpenVPN and SOCKS as they are. No superlatives, no added claims."
+  },
+  "out_of_data_free_title": {
+    "message": "오늘의 무료 데이터를 모두 사용했습니다",
+    "description": "Title of the out-of-data screen or sheet when a free account has used today's free daily data (the moment a connection is refused for no balance). Under it the app shows UR Pro: the welcome offer if the network has one, else the regular free trial. Free accounts are not shown data packs here. 'Today' is the UTC day the free data is granted for."
+  },
+  "out_of_data_pro_body": {
+    "message": "플랜 데이터를 모두 사용했습니다. 데이터 팩으로 계속 연결할 수 있으며, 1년 동안 유효합니다.",
+    "description": "Body of the out-of-data screen or sheet for a Pro account whose plan data is used up (its title is data_limit_reached). Above Buy data (out_of_data_buy_data; never in App Store or Google Play builds) and Redeem a data code. A data pack is data bought on ur.io; it stays valid for a year."
   },
   "password_label": {
     "message": "비밀번호",
@@ -306,6 +342,14 @@
   "plan_account_name": {
     "message": "계정: {name}",
     "description": "Shown with the plan (Free or Pro) on the Account screen, the plan card and the subscription screen, and in the purchase confirmation: the account (network) the plan belongs to. The argument is the signed-in network's own name. Customers with several accounts could not tell which one held Pro (support inbox 6546)."
+  },
+  "pro_ending_body": {
+    "message": "자동으로 갱신되지 않습니다. Pro를 계속 이용하려면 갱신하세요.",
+    "description": "Body of the Pro-ending banner (pro_ending_title), beside its Renew button (crypto_term_renew). 'It' is the year of Pro, which does not renew automatically. Keep Pro as is."
+  },
+  "pro_ending_title": {
+    "message": "Pro 1년 이용 기간이 {date}에 끝납니다",
+    "description": "Banner title, from 14 days before the end, for a year of Pro that does not renew on its own (paid with crypto or USDC on Solana, a gift, granted manually, or any Pro with auto-renew off), and the title of its one local notification at the 14-day mark. Its action is Renew (crypto_term_renew). {date} is the end date, formatted by the app in the reader's locale (e.g. Dec 29, 2026). Keep Pro as is."
   },
   "promoted": {
     "message": "홍보됨",
@@ -355,6 +399,14 @@
     "message": "활성 세션이 너무 많습니다. 이 계정에 로그인된 기기에서 계정 > 세션으로 이동해 더 이상 사용하지 않는 세션에서 로그아웃한 후 다시 시도하세요.",
     "description": "Sign-in screens, the browser extension's code sign-in among them: a sign-in, or a sign-in with a code, was refused because the account holds its cap of active sessions (the sdk's SessionErrorCodeLimitReached). This device is not signed in, so the line sends the user to a device that is. Nothing was signed out. 'Account' and 'Sessions' are the names of those screens; keep them as the app names them."
   },
+  "settings_data_plan_alerts": {
+    "message": "데이터 및 플랜 알림",
+    "description": "Settings switch (on by default) for the local notifications about data and the plan: today's free data nearly used, and a year of Pro about to end. It controls only the notifications, not the in-app banners. Same words as the Android notification channel (notification_channel_data_plan_alerts)."
+  },
+  "settings_data_plan_alerts_description": {
+    "message": "오늘의 무료 데이터가 거의 소진되었거나 Pro 1년 이용 기간이 곧 끝날 때 알려 줍니다.",
+    "description": "Under the Data and plan alerts switch (settings_data_plan_alerts) in Settings: what the notifications are. The switch controls only the notifications; the banners show either way. Keep Pro as is."
+  },
   "sign_out": {
     "message": "로그아웃",
     "description": "Used in NetworkApp.swift."
@@ -370,6 +422,10 @@
   "something_went_wrong": {
     "message": "문제가 발생했습니다.",
     "description": "Something went wrong error message"
+  },
+  "start_free_trial": {
+    "message": "무료 체험 시작",
+    "description": "Primary button of the plan picker (onboarding and upgrade): starts the paid plan's free trial. Replaces 'Join the movement'."
   },
   "stay_completely_private_and_anonymous": {
     "message": "완전히 비공개 및 익명으로 유지하세요",
@@ -410,5 +466,9 @@
   "verify_input_label": {
     "message": "인증 코드",
     "description": "Label for the verification code input field"
+  },
+  "welcome_offer_eyebrow": {
+    "message": "웰컴 오퍼",
+    "description": "Onboarding offer screen: the small uppercase eyebrow above the headline."
   }
 }

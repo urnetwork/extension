@@ -29,6 +29,12 @@
 // browser can be asked and has not granted it, the screen offers Turn on
 // alerts: in the out-of-data alert while that shows, under the settings
 // toggles otherwise, and nowhere once granted.
+//
+// Owner, 2026-12-15 (monetize SPEC.md D2–D4): a free account out of data is
+// offered Pro first (the welcome offer, else the regular trial), never data
+// packs; Pro at its plan's data is offered Buy data. Low data (free) and a
+// Pro ending (non-renewing Pro) show banners, and a "Data and plan alerts"
+// switch decides whether they also notify.
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { createElement, type FC } from "react";
 import { renderToString } from "react-dom/server";
@@ -41,6 +47,8 @@ import type {
 	OutOfBalanceAlert,
 } from "../src/utils/connection-manager";
 import type { AlertsPermission } from "../src/utils/use-alerts-permission";
+import type { DataPlanAlerts } from "../src/utils/data-plan-alerts";
+import type { OutOfDataOffer } from "../src/utils/out-of-data-offer";
 
 const LIMIT =
 	"Your plan's limit of 5 active proxies is reached. Remove a proxy to create another, or upgrade to UR Pro for more.";
@@ -84,6 +92,24 @@ const alerts: { permission: AlertsPermission } = { permission: "unread" };
 vi.mock("@/utils/use-alerts-permission", () => ({
 	useAlertsPermission: () => ({ permission: alerts.permission, requesting: false, turnOn: () => {} }),
 }));
+// the banners, the free account's Pro offer and the alerts switch, as the
+// background and storage answered them
+const dataPlan: { alerts: DataPlanAlerts; offer: OutOfDataOffer | null; setting: boolean | null } = {
+	alerts: { lowData: null, proEnding: null },
+	offer: null,
+	setting: null,
+};
+vi.mock("@/utils/use-data-plan-alerts", () => ({
+	useDataPlanAlerts: () => dataPlan.alerts,
+	useOutOfDataOffer: (active: boolean) => (active ? dataPlan.offer : null),
+	useDataPlanAlertsSetting: () => ({
+		setting: { value: dataPlan.setting, saving: false, failed: false },
+		toggle: () => {},
+	}),
+	requestOutOfDataOffer: async () => ({ kind: "trial" }),
+	openProOfferAfterIssue: async () => {},
+	openBuyDataAfterDisconnect: async () => {},
+}));
 
 let ConnectScreen: FC;
 let mock: ChromeMock;
@@ -101,6 +127,9 @@ beforeEach(() => {
 	connection.blocked = null;
 	connection.degraded = null;
 	alerts.permission = "unread";
+	dataPlan.alerts = { lowData: null, proEnding: null };
+	dataPlan.offer = null;
+	dataPlan.setting = null;
 });
 
 // the html with the entities react-dom/server escapes text with decoded
@@ -285,33 +314,104 @@ describe("popup connect screen", () => {
 			vi.useRealTimers();
 		});
 
-		it("the free plan: when free data refreshes, Get Pro and Buy data on ur.io, and Disconnect", () => {
+		it("the free plan: Pro first, when free data refreshes, and Disconnect; never Buy data", () => {
 			connection.status = "out_of_balance";
 			connection.outOfBalance = { plan: "free", held: true };
 
 			const html = render();
 
-			expect(statusLine(html)).toBe("Insufficient balance");
+			// the alert's own title, never "Insufficient balance" (SPEC.md P17)
+			expect(statusLine(html)).toBe("You've used today's free data");
+			expect(html).not.toContain("Insufficient balance");
+			expect(html).toContain("You've used today's free data");
+			expect(html).toContain(message("out_of_data_free_body"));
+			expect(message("out_of_data_free_body")).toContain("10 TiB");
 			expect(html).toContain("Free data refreshes in 5h 13m.");
 			expect(html).toContain("Pages won't load in this browser until data is available or you disconnect.");
 			expect(html).toContain("To upgrade, press Disconnect first. Payment can't get through until you do.");
+			// the offer not read yet: Get Pro
+			expect(html).toContain('data-out-of-data-offer="unread"');
 			expect(link(html, "Get Pro")).toBe("https://ur.io/app/offer");
-			expect(link(html, "Buy data")).toBe("https://ur.io/buy-data");
+			// free accounts are not shown data packs
+			expect(link(html, "Buy data")).toBeUndefined();
+			expect(html).not.toContain("https://ur.io/buy-data");
 			expect(buttons(html)).toContain("Disconnect");
 			expect(buttons(html)).not.toContain("Connect");
 		});
 
-		it("Pro at its data: when it renews, and Buy data, never Get Pro", () => {
+		it("the free plan with the welcome offer: the offer by name, to ur.io's Get Pro", () => {
+			connection.status = "out_of_balance";
+			connection.outOfBalance = { plan: "free", held: true };
+			dataPlan.offer = { kind: "welcome", percentOff: 25 };
+
+			const html = render();
+
+			expect(html).toContain('data-out-of-data-offer="welcome"');
+			expect(html).toContain(message("welcome_offer_eyebrow"));
+			expect(link(html, "Start free trial with 25% off your first year")).toBe("https://ur.io/app/offer");
+			expect(html).not.toContain("https://ur.io/buy-data");
+		});
+
+		it("the free plan with no offer to show: the regular trial, to ur.io's Get Pro", () => {
+			connection.status = "out_of_balance";
+			connection.outOfBalance = { plan: "free", held: true };
+			dataPlan.offer = { kind: "trial" };
+
+			const html = render();
+
+			expect(html).toContain('data-out-of-data-offer="trial"');
+			expect(html).not.toContain(message("welcome_offer_eyebrow"));
+			expect(link(html, message("start_free_trial"))).toBe("https://ur.io/app/offer");
+			expect(html).not.toContain("https://ur.io/buy-data");
+		});
+
+		it("Pro at its data: a data pack, Buy data, never Get Pro", () => {
+			connection.status = "out_of_balance";
+			connection.outOfBalance = { plan: "pro", held: true };
+			// a Pro account is never offered Pro
+			dataPlan.offer = { kind: "welcome", percentOff: 25 };
+
+			const html = render();
+
+			expect(statusLine(html)).toBe("Data limit reached");
+			// no title or button says "Insufficient balance"; the action is Buy data (SPEC.md P17)
+			expect(html).not.toContain("Insufficient balance");
+			expect(html).toContain(message("out_of_data_pro_body"));
+			expect(html).toContain("Pages won't load in this browser until data is available or you disconnect.");
+			expect(link(html, "Buy data")).toBe("https://ur.io/buy-data");
+			expect(link(html, "Get Pro")).toBeUndefined();
+			expect(html).not.toContain("https://ur.io/app/offer");
+			expect(html).not.toContain(message("welcome_offer_eyebrow"));
+		});
+
+		// owner, 2026-12-15 (SPEC.md "D3 addendum"): ur.io cannot load through
+		// the held proxy, so Buy data disconnects first, then opens it
+		// (openBuyDataAfterDisconnect, tests/out-of-data-offer.test.ts)
+		it("Pro at its data with the proxy holding the traffic: Buy data disconnects first, and says nothing of pressing Disconnect", () => {
 			connection.status = "out_of_balance";
 			connection.outOfBalance = { plan: "pro", held: true };
 
 			const html = render();
 
-			expect(statusLine(html)).toBe("Data limit reached");
-			expect(html).toContain(message("site_data_limit_pro"));
-			expect(html).toContain("To buy data, press Disconnect first. Payment can't get through until you do.");
+			expect(html).toMatch(/<a[^>]*href="https:\/\/ur.io\/buy-data"[^>]*data-disconnects-first="true"[^>]*>Buy data<\/a>/);
+			expect(html).not.toContain(message("extension_data_limit_disconnect_first"));
+			expect(buttons(html)).toContain("Disconnect");
+			// the note is said at the tap (SPEC.md P4; openBuyDataAfterDisconnect's
+			// `noted`, tests/out-of-data-offer.test.ts), not before it
+			expect(html).not.toContain('data-testid="buy-data-disconnect-note"');
+			expect(html).not.toContain(message("out_of_data_buy_data_disconnect_note"));
+		});
+
+		it("Pro after the user disconnected: Buy data opens ur.io directly", () => {
+			connection.status = "idle";
+			connection.outOfBalance = { plan: "pro", held: false };
+
+			const html = render();
+
 			expect(link(html, "Buy data")).toBe("https://ur.io/buy-data");
-			expect(link(html, "Get Pro")).toBeUndefined();
+			expect(html).not.toContain("data-disconnects-first");
+			expect(html).not.toContain("Pages won't load");
+			expect(html).not.toContain(message("extension_data_limit_disconnect_first"));
 		});
 
 		it("after the user disconnected: the links stay, and Connect", () => {
@@ -365,9 +465,10 @@ describe("popup connect screen", () => {
 			expect(count(html, TURN_ON_ALERTS)).toBe(1);
 			expect(count(html, TURN_ON_ALERTS_ROW)).toBe(0);
 			const notice = html.indexOf('data-testid="out-of-data-notice"');
-			const buyData = html.indexOf('href="https://ur.io/buy-data"');
+			const getPro = html.indexOf('href="https://ur.io/app/offer"');
 			expect(notice).toBeGreaterThanOrEqual(0);
-			expect(html.indexOf(TURN_ON_ALERTS)).toBeGreaterThan(buyData);
+			expect(getPro).toBeGreaterThan(notice);
+			expect(html.indexOf(TURN_ON_ALERTS)).toBeGreaterThan(getPro);
 			expect(html.indexOf(TURN_ON_ALERTS)).toBeLessThan(html.indexOf('aria-label="Kill switch"'));
 		});
 
@@ -392,6 +493,126 @@ describe("popup connect screen", () => {
 			expect(html).toContain(`>${message("extension_turn_on_alerts", "de")}</button>`);
 			expect(html).toContain(message("extension_out_of_data_alerts_note", "de"));
 			expect(html).not.toContain("Turn on alerts");
+		});
+	});
+
+	describe("data and plan alerts", () => {
+		const LOW_DATA = 'data-testid="data-low-banner"';
+		const PRO_ENDING = 'data-testid="pro-ending-banner"';
+		const SWITCH_ROW = 'data-testid="data-plan-alerts-row"';
+
+		beforeEach(() => {
+			vi.useFakeTimers({ now: Date.parse("2026-12-15T18:47:30Z"), toFake: ["Date"] });
+		});
+
+		afterEach(() => {
+			vi.useRealTimers();
+		});
+
+		it("low data: most of today's free data is used, what is left, and Get Pro", () => {
+			connection.status = "connected";
+			dataPlan.alerts = { lowData: { remainingByteCount: 300 * 1024 * 1024 }, proEnding: null };
+
+			const html = render();
+
+			expect(count(html, LOW_DATA)).toBe(1);
+			expect(html).toContain(message("data_low_title"));
+			expect(html).toContain("300 MiB");
+			expect(html).toContain("5h 13m");
+			expect(html).not.toMatch(/\{(remaining|time)\}/);
+			expect(link(html, "Get Pro")).toBe("https://ur.io/app/offer");
+			expect(html).not.toContain("https://ur.io/buy-data");
+			// a close for the rest of the UTC day (SPEC.md P10)
+			expect(html).toMatch(/<button[^>]*aria-label="Close"[^>]*data-close-banner="lowData"/);
+		});
+
+		it("low data says nothing once the data is out: the out-of-data alert does", () => {
+			connection.status = "out_of_balance";
+			connection.outOfBalance = { plan: "free", held: true };
+			dataPlan.alerts = { lowData: { remainingByteCount: 300 * 1024 * 1024 }, proEnding: null };
+
+			expect(count(render(), LOW_DATA)).toBe(0);
+		});
+
+		it("Pro ending: the end date, that it doesn't renew, and Renew", () => {
+			connection.status = "connected";
+			const endTime = Date.parse("2026-12-29T12:00:00Z");
+			dataPlan.alerts = { lowData: null, proEnding: { endTime, renew: "upgrade" } };
+
+			const html = render();
+
+			expect(count(html, PRO_ENDING)).toBe(1);
+			// the medium date style (SPEC.md P16)
+			expect(html).toContain("Dec 29, 2026");
+			expect(html).not.toContain("{date}");
+			expect(html).toContain(message("pro_ending_body"));
+			// a gift, manual, crypto or gamma year renews through Get Pro (SPEC.md P9)
+			expect(link(html, message("crypto_term_renew"))).toBe("https://ur.io/app/offer");
+			expect(html).toMatch(/<button[^>]*aria-label="Close"[^>]*data-close-banner="proEnding"/);
+		});
+
+		it("Pro ending on a store subscription with auto-renew off: Renew opens Manage subscription (SPEC.md P9)", () => {
+			connection.status = "connected";
+			dataPlan.alerts = { lowData: null, proEnding: { endTime: Date.parse("2026-12-29T12:00:00Z"), renew: "manage" } };
+
+			expect(link(render(), message("crypto_term_renew"))).toBe("https://ur.io/app/subscription");
+		});
+
+		it("no banners when there is nothing to say", () => {
+			connection.status = "connected";
+
+			const html = render();
+
+			expect(count(html, LOW_DATA)).toBe(0);
+			expect(count(html, PRO_ENDING)).toBe(0);
+		});
+
+		it("the switch: Data and plan alerts, with what it does, wherever the browser can notify", () => {
+			connection.status = "connected";
+			dataPlan.setting = true;
+			for (const permission of ["granted", "not_granted", "unread"] as const) {
+				alerts.permission = permission;
+
+				const html = render();
+
+				expect(count(html, SWITCH_ROW), permission).toBe(1);
+				expect(html).toContain(message("settings_data_plan_alerts_description"));
+				const tag = toggle(html, message("settings_data_plan_alerts"));
+				expect(tag).toContain('aria-checked="true"');
+			}
+
+			// a browser that cannot show the extension's notifications has no switch
+			alerts.permission = "unavailable";
+			expect(count(render(), SWITCH_ROW)).toBe(0);
+		});
+
+		it("the switch before it is read shows no state, and off shows off", () => {
+			alerts.permission = "granted";
+			const unread = toggle(render(), message("settings_data_plan_alerts"));
+			expect(unread).toContain('aria-busy="true"');
+			expect(unread).not.toContain("aria-checked");
+
+			dataPlan.setting = false;
+			expect(toggle(render(), message("settings_data_plan_alerts"))).toContain('aria-checked="false"');
+		});
+
+		it("in the browser's language", () => {
+			mock.setLocale("de");
+			alerts.permission = "granted";
+			connection.status = "connected";
+			dataPlan.alerts = {
+				lowData: { remainingByteCount: 300 * 1024 * 1024 },
+				proEnding: { endTime: Date.parse("2026-12-29T12:00:00Z"), renew: "upgrade" },
+			};
+
+			const html = render();
+
+			for (const key of ["data_low_title", "pro_ending_body", "settings_data_plan_alerts"]) {
+				expect(html, key).toContain(message(key, "de"));
+				expect(message(key, "de"), key).not.toBe(message(key));
+			}
+			expect(html).toContain("29.12.2026");
+			expect(html).toContain(`aria-label="${message("close", "de")}"`);
 		});
 	});
 

@@ -4,7 +4,7 @@
 // directly with the stored by_jwt, passed in per call.
 import { isURNetworkApiError, type OpenAPI } from "@urnetwork/sdk/client";
 import { extensionApiClient } from "../utils/api-client";
-import type { BalanceReading } from "../utils/out-of-balance";
+import type { BalanceReading, CryptoTermReading } from "../utils/out-of-balance";
 import type { AuthNetworkClientArgs } from "../utils/sdk-types";
 
 export type BridgeProxyConfigResult = {
@@ -128,10 +128,100 @@ export async function subscriptionBalance(byJwt: string): Promise<BalanceReading
 			(result.active_transfer_balances ?? []).some((balance) => balance?.pro === true) ||
 			(typeof result.current_subscription?.plan === "string" &&
 				result.current_subscription.plan.toLowerCase() === "supporter");
-		return { balanceByteCount, pro };
+		// the day's starting balance, which the low-data alert measures against
+		// (utils/data-plan-alerts.ts); 0 when the server left it out
+		const start = Number(result.start_balance_byte_count);
+		return {
+			balanceByteCount,
+			pro,
+			startBalanceByteCount: Number.isFinite(start) && 0 < start ? start : 0,
+			cryptoTerm: cryptoTermReading(result.crypto_term),
+		};
 	} catch {
 		return null;
 	}
+}
+
+// The balance's crypto_term, when both of its times read (the Pro-ending alert
+// never asks for a crypto renewal before the term ends: utils/data-plan-alerts.ts)
+function cryptoTermReading(term: OpenAPI.CryptoTerm | undefined): CryptoTermReading | null {
+	if (!term) return null;
+	const termEndTime = Date.parse(term.term_end_time);
+	const graceEndTime = Date.parse(term.grace_end_time);
+	if (!Number.isFinite(termEndTime) || !Number.isFinite(graceEndTime)) return null;
+	return { termEndTime, graceEndTime };
+}
+
+// The welcome offer as POST /onboarding/offer/issue answers it: its state at
+// the server's now (active, redeemed or expired), its percent off the first
+// year, and when it expires, ms.
+export type WelcomeOfferReading = { state: string; percentOff: number; expiresAt: number };
+
+// Issues the network's welcome offer from `surface`, or reads the one it was
+// issued before: the call is idempotent, issues once per network, and never
+// issues an expired offer again (server controller/onboarding_controller.go).
+// Null when it was refused (the in-app holdout, the offer turned off, a server
+// that does not know the surface: "Unknown surface.") or did not come back.
+export async function issueWelcomeOffer(byJwt: string, surface: string): Promise<WelcomeOfferReading | null> {
+	try {
+		// the generated args type lists the surfaces of the spec it was made from;
+		// out_of_data is newer (SPEC.md, server contract 1)
+		const result = await extensionApiClient().onboardingOfferIssue(
+			{ surface } as unknown as OpenAPI.OnboardingOfferIssueArgs,
+			{ token: byJwt },
+		);
+		const offer = result?.offer;
+		if (result?.error || !offer) return null;
+		const expiresAt = Date.parse(offer.expires_at);
+		const percentOff = Number(offer.percent_off);
+		return {
+			state: typeof offer.state === "string" ? offer.state : "",
+			percentOff: Number.isFinite(percentOff) ? percentOff : 0,
+			expiresAt: Number.isFinite(expiresAt) ? expiresAt : 0,
+		};
+	} catch {
+		return null;
+	}
+}
+
+// One store's window of Pro as GET /subscription/details lists it: when it
+// ends (ms; NaN when unreadable), and whether the store bills again then
+// (autoRenew null: the store lookup failed, so not known).
+export type SubscriptionWindow = {
+	store: string;
+	endTime: number;
+	autoRenew: boolean | null;
+	cancelAtPeriodEnd: boolean;
+	// yearly | monthly | "" when the store did not say
+	cadence: string;
+	// the window is in a store's free trial (the entry's `trial`)
+	trial: boolean;
+};
+
+// Every store billing the network, or null when the details did not come back.
+// Read for a Pro network only, at most every few hours (the server asks each
+// store, and caches the answer for a minute): utils/data-plan-alerts.ts.
+export async function subscriptionWindows(byJwt: string): Promise<SubscriptionWindow[] | null> {
+	try {
+		const result = await extensionApiClient().subscriptionDetails({ token: byJwt });
+		if (!Array.isArray(result?.subscriptions)) return null;
+		return result.subscriptions.map((entry) => ({
+			store: typeof entry?.store === "string" ? entry.store : "",
+			endTime: typeof entry?.end_time === "string" ? Date.parse(entry.end_time) : Number.NaN,
+			autoRenew: entry?.auto_renew === true ? true : entry?.auto_renew === false ? false : null,
+			cancelAtPeriodEnd: entry?.cancel_at_period_end === true,
+			cadence: typeof entry?.cadence === "string" ? entry.cadence.toLowerCase() : "",
+			// newer than the generated type: the store's free trial, while the
+			// entry is in it (server subscription_trial_status.go)
+			trial: isTrial((entry as { trial?: unknown } | undefined)?.trial),
+		}));
+	} catch {
+		return null;
+	}
+}
+
+function isTrial(trial: unknown): boolean {
+	return typeof trial === "object" && trial !== null;
 }
 
 // Never rejects. Resolves false when the release did not reach the server, or
