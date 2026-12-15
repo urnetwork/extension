@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from "react";
 import { Screen } from "./Screen";
 import { IpInfoBanner } from "./IpInfoBanner";
 import { OutOfDataNotice } from "./OutOfDataNotice";
+import { LowDataBanner, ProEndingBanner } from "./DataPlanBanners";
 import { TurnOnAlertsButton } from "./TurnOnAlerts";
 import {
 	MenuItem,
@@ -26,6 +27,8 @@ import { REACHABLE, addressChanged, reachabilityAfterIpCheck, reachabilityAtStat
 import { useConnectionManager } from "@/utils/use-connection-manager";
 import { useNetworkRetry } from "@/utils/use-network-retry";
 import { useAlertsPermission } from "@/utils/use-alerts-permission";
+import { useDataPlanAlerts, useDataPlanAlertsSetting, useOutOfDataOffer } from "@/utils/use-data-plan-alerts";
+import { outOfBalanceTitle } from "@/utils/out-of-balance";
 import { useProviderListEnhanced, type RegionGroup } from "@/utils/use-provider-list-enhanced";
 import {
 	getGeoSyncEnabled,
@@ -95,6 +98,15 @@ export const ConnectScreen: React.FC = () => {
 		requesting: alertsRequesting,
 		turnOn: turnOnAlerts,
 	} = useAlertsPermission();
+
+	// The low-data and Pro-ending banners (utils/data-plan-alerts.ts), read when
+	// the popup opens, and the switch for their notifications
+	const dataPlanAlerts = useDataPlanAlerts();
+	const { setting: dataPlanAlertsSetting, toggle: handleDataPlanAlertsToggle } = useDataPlanAlertsSetting();
+	// a free account out of data is offered Pro first: the welcome offer, issued
+	// now if the network never had one, else the regular trial
+	// (utils/out-of-data-offer.ts)
+	const outOfDataOffer = useOutOfDataOffer(outOfBalance?.plan === "free");
 
 	const [selectedLocation, setSelectedLocation] =
 		useState<ConnectLocation | null>(null);
@@ -446,6 +458,8 @@ export const ConnectScreen: React.FC = () => {
 	// that did not happen
 	const keptProxyError = (isActive || isDegraded || isOutOfBalance) && connectionError !== null;
 
+	// out of data, the alert's own title, as every app's (SPEC.md P17): never
+	// "Insufficient balance"
 	const statusLabel = isLoading
 		? " "
 		: isActive
@@ -455,7 +469,7 @@ export const ConnectScreen: React.FC = () => {
 				: isDegraded
 					? getMessage("extension_status_proxy_not_answering")
 					: isOutOfBalance
-						? getMessage(outOfBalance?.plan === "pro" ? "data_limit_reached" : "insufficient_balance")
+						? outOfBalanceTitle(getMessage, outOfBalance?.plan === "pro")
 						: isBlocked
 							? getMessage(
 									blocked?.control === "policy"
@@ -564,7 +578,19 @@ export const ConnectScreen: React.FC = () => {
 						</p>
 					)}
 
-					{outOfBalance && <OutOfDataNotice alert={outOfBalance} turnOnAlerts={turnOnAlertsButton} />}
+					{outOfBalance && (
+						<OutOfDataNotice
+							alert={outOfBalance}
+							offer={outOfDataOffer}
+							turnOnAlerts={turnOnAlertsButton}
+							disconnect={handleDisconnect}
+						/>
+					)}
+
+					{/* low data says nothing once the data is out: the alert above does */}
+					{dataPlanAlerts.lowData && !outOfBalance && <LowDataBanner alert={dataPlanAlerts.lowData} />}
+
+					{dataPlanAlerts.proEnding && <ProEndingBanner alert={dataPlanAlerts.proEnding} />}
 
 					{keptProxyError && (
 						<div className="mt-2 flex flex-col gap-1">
@@ -660,6 +686,34 @@ export const ConnectScreen: React.FC = () => {
 								</span>
 							)}
 						</div>
+
+						{/* Data and plan alerts: whether low data and a Pro ending also
+						    post a notification, where the browser allows one (never the
+						    banners). Not where this browser cannot show the extension's
+						    notifications at all */}
+						{alertsPermission !== "unavailable" && (
+							<div className="flex flex-col gap-1" data-testid="data-plan-alerts-row">
+								<div className="flex items-center justify-between gap-2">
+									<div className="flex flex-col gap-0.5 flex-1 min-w-0">
+										<span className="text-xs font-medium">{getMessage("settings_data_plan_alerts")}</span>
+										<span className="text-[10px] opacity-50 leading-tight">
+											{getMessage("settings_data_plan_alerts_description")}
+										</span>
+									</div>
+									<ToggleSwitch
+										enabled={dataPlanAlertsSetting.value}
+										onToggle={handleDataPlanAlertsToggle}
+										disabled={dataPlanAlertsSetting.saving}
+										label={getMessage("settings_data_plan_alerts")}
+									/>
+								</div>
+								{dataPlanAlertsSetting.failed && (
+									<span className="text-[10px] leading-tight" role="alert" style={{ color: "var(--ur-color-coral)" }}>
+										{getMessage("extension_setting_not_saved")}
+									</span>
+								)}
+							</div>
+						)}
 
 						{/* Turn on alerts, with what it is for; the out-of-data alert
 						    carries it while that shows */}

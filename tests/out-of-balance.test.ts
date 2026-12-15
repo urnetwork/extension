@@ -168,10 +168,12 @@ describe("out of data", () => {
 
 		expect(notifications.create).toHaveBeenCalledTimes(1);
 		expect(notifications.create.mock.calls[0][0]).toBe("urnetwork-out-of-data");
+		// a free account's: the day's free data is used (monetize SPEC.md D2)
 		expect(notifications.create.mock.calls[0][1]).toMatchObject({
 			type: "basic",
-			title: message("insufficient_balance"),
+			title: message("out_of_data_free_title"),
 		});
+		expect(message("out_of_data_free_title")).toBe("You've used today's free data");
 		expect(notifications.create.mock.calls[0][1].message).toContain(message("extension_out_of_data_held"));
 
 		// data is back: the episode ends, and its notification goes

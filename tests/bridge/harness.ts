@@ -153,6 +153,8 @@ export type BridgeHarness = {
 		removeNetworkClient: ReturnType<typeof vi.fn>;
 		activeProxyClientIds: ReturnType<typeof vi.fn>;
 		subscriptionBalance: ReturnType<typeof vi.fn>;
+		subscriptionWindows: ReturnType<typeof vi.fn>;
+		issueWelcomeOffer: ReturnType<typeof vi.fn>;
 	};
 	/** attach a page port through the service's real onConnect listener;
 	 * pass url: null for a port whose sender has no url at all */
@@ -187,11 +189,17 @@ export async function createBridgeHarness(): Promise<BridgeHarness> {
 	const subscriptionBalance = vi.fn(
 		async (): Promise<{ balanceByteCount: number; pro: boolean } | null> => null,
 	);
+	// the data and plan alerts' reads, and the welcome offer's issue: nothing
+	// came back unless a test says so
+	const subscriptionWindows = vi.fn(async (): Promise<unknown[] | null> => null);
+	const issueWelcomeOffer = vi.fn(async (): Promise<unknown | null> => null);
 	vi.doMock("../../src/bridge/api", () => ({
 		authNetworkClient,
 		removeNetworkClient,
 		activeProxyClientIds,
 		subscriptionBalance,
+		subscriptionWindows,
+		issueWelcomeOffer,
 	}));
 
 	const bridge = await import("../../src/bridge/background");
@@ -200,7 +208,14 @@ export async function createBridgeHarness(): Promise<BridgeHarness> {
 	return {
 		chrome: chromeMock,
 		bridge,
-		api: { authNetworkClient, removeNetworkClient, activeProxyClientIds, subscriptionBalance },
+		api: {
+			authNetworkClient,
+			removeNetworkClient,
+			activeProxyClientIds,
+			subscriptionBalance,
+			subscriptionWindows,
+			issueWelcomeOffer,
+		},
 		connect: (url = "https://ur.io/app", name = BRIDGE_PORT_NAME) => {
 			const fake = createFakePort(url ?? undefined, name);
 			for (const listener of chromeMock.onConnectListeners) {

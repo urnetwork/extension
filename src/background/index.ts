@@ -7,6 +7,15 @@ import {
 	type ProxyHealthTrigger,
 } from "../utils/proxy-health";
 import { concernsNotifications } from "../utils/alerts-permission";
+import {
+	DATA_PLAN_ALERTS_ALARM,
+	DATA_PLAN_ALERTS_MESSAGE,
+	DATA_PLAN_ALERTS_PERIOD_MINUTES,
+} from "../utils/data-plan-alerts";
+import { backgroundDataPlanAlertsDeps, dataPlanAlerts, runDataPlanAlerts } from "../utils/data-plan-alerts-check";
+import { OUT_OF_DATA_OFFER_MESSAGE } from "../utils/out-of-data-offer";
+import { outOfDataOffer } from "../utils/out-of-data-offer-issue";
+import { getMessage, uiLanguage } from "../utils/i18n";
 import { getKillSwitch } from "../utils/kill-switch";
 import { applyKillSwitchSetting } from "../utils/kill-switch-apply";
 import {
@@ -83,20 +92,36 @@ function triggerEarlyHealthCheck(): void {
 // Set up recurring health check alarm
 chrome.alarms.create(HEALTH_ALARM_NAME, { periodInMinutes: 1 });
 
+// ── Data and plan alerts ──────────────────────────────────────────────────────
+
+// Low data and Pro ending (utils/data-plan-alerts.ts): their notifications,
+// where the browser already allows them, on an alarm of their own.
+function dataPlanAlertsCheck(): void {
+	runDataPlanAlerts(backgroundDataPlanAlertsDeps(getMessage, uiLanguage)).catch((err) => {
+		console.error("Data and plan alerts check failed:", err);
+	});
+}
+
+chrome.alarms.create(DATA_PLAN_ALERTS_ALARM, { periodInMinutes: DATA_PLAN_ALERTS_PERIOD_MINUTES });
+
 chrome.alarms.onAlarm.addListener((alarm) => {
 	if (alarm.name === HEALTH_ALARM_NAME) {
 		healthCheck("scheduled");
+	} else if (alarm.name === DATA_PLAN_ALERTS_ALARM) {
+		dataPlanAlertsCheck();
 	}
 });
 
 // The user turned alerts on in the popup (utils/alerts-permission.ts). The
 // popup can close while the browser asks, so the grant is acted on here: a
 // check now, which posts the notification of an out-of-data episode in
-// progress (utils/proxy-health.ts), rather than at the next scheduled one.
+// progress (utils/proxy-health.ts), and of low data or a Pro ending
+// (utils/data-plan-alerts.ts), rather than at the next scheduled one.
 // Registered at the top level, so the event wakes the background.
 chrome.permissions?.onAdded?.addListener((permissions) => {
 	if (concernsNotifications(permissions)) {
 		healthCheck("scheduled");
+		dataPlanAlertsCheck();
 	}
 });
 
@@ -314,6 +339,22 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
 		)
 			.then((r) => sendResponse({ success: true, delegated: r.delegated }))
 			.catch((err: Error) => sendResponse({ success: false, error: err.message }));
+		return true;
+	}
+
+	// The popup's low-data and Pro-ending banners (utils/data-plan-alerts.ts),
+	// read when it opens.
+	if (message.type === DATA_PLAN_ALERTS_MESSAGE) {
+		dataPlanAlerts().then(sendResponse);
+		return true;
+	}
+
+	// A free account's Pro offer when it ran out of data, or took the low-data
+	// banner's Get Pro (utils/out-of-data-offer.ts): issues the welcome offer if
+	// the network was never issued one. Here, so that a popup that closes as
+	// ur.io opens loses nothing.
+	if (message.type === OUT_OF_DATA_OFFER_MESSAGE) {
+		outOfDataOffer().then(sendResponse);
 		return true;
 	}
 

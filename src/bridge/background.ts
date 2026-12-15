@@ -154,6 +154,7 @@ import {
 } from "../utils/connect-location-key";
 import { clearFailedClient, clearProxyHealth, failedClientId } from "../utils/proxy-health";
 import { closeAllDeviceRpcConnections } from "./device-rpc";
+import { resetDataPlanAlerts } from "../utils/data-plan-alerts";
 
 // An older version's session renewal alarm. Nothing renews now: an alarm left
 // by one is cleared when it fires.
@@ -813,9 +814,11 @@ async function refreshJwtInternal(
 // account's Sessions, signed out, expired). Signed out locally the way the
 // popup's own sign-out does (ConnectScreen handleLogout): the install's client
 // goes with the identity (endInternal), then the identity, its network name
-// and the popup's location pick. The ended token can release nothing, so the
-// client stays pending for the next sign-in's pass (utils/client-release.ts).
-// Nothing is signed out on the server, which ended the session itself.
+// and the popup's location pick, and the data and plan alerts' notifications
+// and what they were posted for (SPEC.md P12). The ended token can release
+// nothing, so the client stays pending for the next sign-in's pass
+// (utils/client-release.ts). Nothing is signed out on the server, which ended
+// the session itself.
 async function endSignInInternal(): Promise<void> {
 	await endInternal("signed_out", null);
 	await chrome.storage.local.remove([
@@ -824,6 +827,7 @@ async function endSignInInternal(): Promise<void> {
 		STORAGE_KEY_OWN_SESSION_ID,
 		STORAGE_KEY_SELECTED_LOCATION,
 	]);
+	await resetDataPlanAlerts().catch(() => {});
 	await chrome.alarms.clear(OWN_SESSION_RENEW_ALARM);
 	await endMigrationState();
 	// an open popup goes back to its sign-in (utils/code-sign-in.ts onSignedOut)
@@ -1330,7 +1334,8 @@ export function disconnectFromPopup(): Promise<BridgeSessionInfo> {
 // logout: the client goes with the identity, released with the identity's
 // token, and then the extension's own session is signed out on the server
 // while the token is still at hand (the popup forgets it after this answers),
-// so the account's Sessions list does not keep a signed-out extension
+// so the account's Sessions list does not keep a signed-out extension. The
+// data and plan alerts' notifications go too (SPEC.md P12).
 export function endFromPopup(): Promise<BridgeSessionInfo> {
 	return serialize(async () => {
 		const jwt = await getJwt();
@@ -1340,6 +1345,7 @@ export function endFromPopup(): Promise<BridgeSessionInfo> {
 			await revokeOwnSessionInternal(jwt);
 			await chrome.storage.local.remove(STORAGE_KEY_OWN_SESSION_ID);
 			await endMigrationState();
+			await resetDataPlanAlerts().catch(() => {});
 		}
 	});
 }

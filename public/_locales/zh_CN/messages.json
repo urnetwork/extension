@@ -35,6 +35,10 @@
     "message": "城市",
     "description": "Provider list group title for cities"
   },
+  "close": {
+    "message": "关闭",
+    "description": "Billing errors. Every one is shown to the user WITH a remedy: a payment error they cannot see is a payment error they will hit again."
+  },
   "connect": {
     "message": "连接",
     "description": "Button text to connect to URnetwork VPN"
@@ -55,13 +59,25 @@
     "message": "国家",
     "description": "Provider list group title for countries"
   },
+  "crypto_term_renew": {
+    "message": "续订",
+    "description": "Button on the notice that a crypto-paid year of Pro has ended: opens the plan picker to pay for another year."
+  },
   "data_limit_reached": {
     "message": "已达到数据上限",
     "description": "Alert title and status line on the connect screen, and the title of a local notification, when the server refuses a paying account's connection because a data limit was reached (a per-device data cap or the plan's data), not because the account has no balance. Short."
   },
+  "data_low_body": {
+    "message": "剩余 {remaining}。免费数据将在 {time} 后更新。UR Pro 每月额外提供 10 TiB。",
+    "description": "Body of the low-data banner (data_low_title) and of its notification. {remaining} is the free data left today, preformatted with its unit (e.g. 1.2 GiB); {time} is the time left until the free data is granted again at 00:00 UTC, as a compact duration (e.g. 5h 12m), as in insufficient_balance_refreshes_in. Keep UR Pro and TiB as they are."
+  },
+  "data_low_title": {
+    "message": "今天的免费数据已用掉大部分",
+    "description": "Banner title for a free account when no more than 20% of today's free daily data is left, and the title of its optional local notification (at most once a day). Its action is Get Pro. Free accounts only."
+  },
   "devices": {
     "message": "设备",
-    "description": "Provider list group title for devices"
+    "description": "Provider list group title for devices; also the desktop menu bar and tray menu's submenu that lists the network's devices"
   },
   "disconnect": {
     "message": "断开连接",
@@ -283,9 +299,29 @@
     "message": "此网络名称已被使用",
     "description": "Error for network name input to display when a network name is already taken."
   },
+  "offer_cta_start_trial_percent_off": {
+    "message": "开始免费试用，首年立减 {percent}%",
+    "description": "Onboarding offer screen, and the plan picker while the welcome offer is active: the single primary button. The number is the percent off the first year (the welcome offer is 25% off the first year; this replaces the old \"3 months free\" wording)."
+  },
   "other": {
     "message": "其他",
     "description": "Used in Main/Account/Wallets/ConnectWalletSheet/ConnectWalletSheetView.swift."
+  },
+  "out_of_data_buy_data_disconnect_note": {
+    "message": "将断开连接，以便页面可以加载。",
+    "description": "Shown when \"Buy data\" (out_of_data_buy_data) disconnects a tunnel that is holding traffic at the data limit before opening ur.io/buy-data (off-store builds). At the data limit a running tunnel holds all traffic, so the page could not load without disconnecting first. Not shown when the app is not connected. Short, one line."
+  },
+  "out_of_data_free_body": {
+    "message": "UR Pro 额外提供每月 10 TiB、质量层级的提供者，以及 WireGuard、OpenVPN 和 SOCKS 配置文件。",
+    "description": "Body under out_of_data_free_title: what UR Pro adds over the free plan, above the welcome offer or the regular free trial. 'The quality tier of providers' is the tier of higher-quality providers that only Pro connects through; 'profiles' are the WireGuard, OpenVPN and SOCKS connection profiles a Pro user creates on ur.io. Keep UR Pro, TiB, WireGuard, OpenVPN and SOCKS as they are. No superlatives, no added claims."
+  },
+  "out_of_data_free_title": {
+    "message": "你已用完今天的免费数据",
+    "description": "Title of the out-of-data screen or sheet when a free account has used today's free daily data (the moment a connection is refused for no balance). Under it the app shows UR Pro: the welcome offer if the network has one, else the regular free trial. Free accounts are not shown data packs here. 'Today' is the UTC day the free data is granted for."
+  },
+  "out_of_data_pro_body": {
+    "message": "你已用完计划内的数据。数据包可让你保持连接，有效期为一年。",
+    "description": "Body of the out-of-data screen or sheet for a Pro account whose plan data is used up (its title is data_limit_reached). Above Buy data (out_of_data_buy_data; never in App Store or Google Play builds) and Redeem a data code. A data pack is data bought on ur.io; it stays valid for a year."
   },
   "password_label": {
     "message": "密码",
@@ -306,6 +342,14 @@
   "plan_account_name": {
     "message": "账户：{name}",
     "description": "Shown with the plan (Free or Pro) on the Account screen, the plan card and the subscription screen, and in the purchase confirmation: the account (network) the plan belongs to. The argument is the signed-in network's own name. Customers with several accounts could not tell which one held Pro (support inbox 6546)."
+  },
+  "pro_ending_body": {
+    "message": "它不会自动续订。续订即可保留 Pro。",
+    "description": "Body of the Pro-ending banner (pro_ending_title), beside its Renew button (crypto_term_renew). 'It' is the year of Pro, which does not renew automatically. Keep Pro as is."
+  },
+  "pro_ending_title": {
+    "message": "你的一年 Pro 将于 {date} 结束",
+    "description": "Banner title, from 14 days before the end, for a year of Pro that does not renew on its own (paid with crypto or USDC on Solana, a gift, granted manually, or any Pro with auto-renew off), and the title of its one local notification at the 14-day mark. Its action is Renew (crypto_term_renew). {date} is the end date, formatted by the app in the reader's locale (e.g. Dec 29, 2026). Keep Pro as is."
   },
   "promoted": {
     "message": "推广",
@@ -355,6 +399,14 @@
     "message": "活跃会话过多。请在已登录此账户的设备上前往“账户 > 登录会话”，退出不再使用的会话，然后重试。",
     "description": "Sign-in screens, the browser extension's code sign-in among them: a sign-in, or a sign-in with a code, was refused because the account holds its cap of active sessions (the sdk's SessionErrorCodeLimitReached). This device is not signed in, so the line sends the user to a device that is. Nothing was signed out. 'Account' and 'Sessions' are the names of those screens; keep them as the app names them."
   },
+  "settings_data_plan_alerts": {
+    "message": "数据和计划提醒",
+    "description": "Settings switch (on by default) for the local notifications about data and the plan: today's free data nearly used, and a year of Pro about to end. It controls only the notifications, not the in-app banners. Same words as the Android notification channel (notification_channel_data_plan_alerts)."
+  },
+  "settings_data_plan_alerts_description": {
+    "message": "在今天的免费数据即将用完，或一年的 Pro 即将结束时通知我。",
+    "description": "Under the Data and plan alerts switch (settings_data_plan_alerts) in Settings: what the notifications are. The switch controls only the notifications; the banners show either way. Keep Pro as is."
+  },
   "sign_out": {
     "message": "退出登录",
     "description": "Used in NetworkApp.swift."
@@ -370,6 +422,10 @@
   "something_went_wrong": {
     "message": "出了些问题。",
     "description": "Something went wrong error message"
+  },
+  "start_free_trial": {
+    "message": "开始免费试用",
+    "description": "Primary button of the plan picker (onboarding and upgrade): starts the paid plan's free trial. Replaces 'Join the movement'."
   },
   "stay_completely_private_and_anonymous": {
     "message": "保持完全私密和匿名",
@@ -410,5 +466,9 @@
   "verify_input_label": {
     "message": "验证码",
     "description": "Label for the verification code input field"
+  },
+  "welcome_offer_eyebrow": {
+    "message": "欢迎优惠",
+    "description": "Onboarding offer screen: the small uppercase eyebrow above the headline."
   }
 }

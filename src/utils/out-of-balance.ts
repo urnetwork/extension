@@ -3,10 +3,20 @@
 // never disconnect when the balance runs out, because a disconnect the user did
 // not make can leak their traffic (owner, 2026-10-02): they alert, post a local
 // notification, and leave disconnecting to the user. So the extension keeps
-// its proxy set, whatever the kill switch says, the popup shows when free
-// data refreshes, Get Pro and Buy data on ur.io, and Disconnect, and the
-// toolbar icon shows a "!" (and the browser a notification, once the user
-// turned alerts on).
+// its proxy set, whatever the kill switch says, the popup shows the alert and
+// Disconnect, and the toolbar icon shows a "!" (and the browser a
+// notification, once the user turned alerts on).
+//
+// What the alert sells (owner, 2026-12-15: "When people run out of data, we
+// want them to subscribe first, then if they are already subscribed, buy data
+// packs"; monetize SPEC.md D2 and D3):
+// - free: Pro first, never a data pack. The alert names what Pro adds and when
+//   the free data refreshes, and its one way forward is ur.io's Get Pro
+//   (GET_PRO_URL), which shows the welcome offer while the network has one,
+//   else the regular 14-day trial. The popup issues the offer when the alert
+//   shows, if the network was never issued one (utils/out-of-data-offer.ts).
+// - Pro at its plan's data: data packs, Buy data on ur.io (BUY_DATA_URL). The
+//   extension is sold outside the browser stores, so it links to them (D1).
 //
 // The hosted proxy does not say why it cannot carry a request (a CONNECT it has
 // no route for is answered 504 once its budget runs out, server
@@ -22,8 +32,8 @@ import { notificationsGranted } from "./alerts-permission";
 // left and is refused only below min(request, 1 MiB)), so less is out of data.
 export const OUT_OF_DATA_BYTES = 1024 * 1024;
 
-// ur.io's Get Pro (with no welcome offer it is the regular upgrade sheet) and
-// its data packs. Through a proxy that holds the browser's traffic they do not
+// ur.io's Get Pro (the welcome offer while the network has an active one, else
+// the regular upgrade sheet with its 14-day trial) and its data packs. Through a proxy that holds the browser's traffic they do not
 // load, so the popup says to disconnect first (insufficient_balance_disconnect_first).
 export const GET_PRO_URL = "https://ur.io/app/offer";
 export const BUY_DATA_URL = "https://ur.io/buy-data";
@@ -33,7 +43,17 @@ export type BalanceReading = {
 	balanceByteCount: number;
 	// the account is Pro (an in-window Pro balance, or the Pro plan)
 	pro: boolean;
+	// the data the active balances started with, in bytes: for a free account
+	// the day's free data (and any data pack); 0 or absent when not known
+	startBalanceByteCount?: number;
+	// the network's latest one-time crypto year whose grace has not ended (the
+	// balance's crypto_term); null or absent when there is none
+	cryptoTerm?: CryptoTermReading | null;
 };
+
+// A one-time crypto year's paid term, ms: a renewal is never asked for before
+// termEndTime, and Pro ends at graceEndTime (the window's end_time).
+export type CryptoTermReading = { termEndTime: number; graceEndTime: number };
 
 /** Whether a balance reading is out of data. */
 export function isOutOfData(balance: BalanceReading): boolean {
@@ -56,7 +76,7 @@ export function freeRefreshCountdown(now: number): { hours: number; minutes: num
 	return { hours: Math.floor(totalMinutes / 60), minutes: totalMinutes % 60 };
 }
 
-type GetMessage = (key: string) => string;
+export type GetMessage = (key: string) => string;
 
 // a store string with its {name} placeholders filled in
 export function fillPlaceholders(template: string, values: Record<string, string | number>): string {
@@ -65,8 +85,9 @@ export function fillPlaceholders(template: string, values: Record<string, string
 	);
 }
 
-// "5h 12m", or "12m" in the last hour, with the apps' duration strings
-function countdownLabel(getMessage: GetMessage, now: number): string {
+// "5h 12m", or "12m" in the last hour, with the apps' duration strings: the
+// time until the free data refreshes
+export function countdownLabel(getMessage: GetMessage, now: number): string {
 	const { hours, minutes } = freeRefreshCountdown(now);
 	return hours > 0
 		? fillPlaceholders(getMessage("provider_connected_duration_hours"), { hours, minutes })
@@ -80,9 +101,9 @@ export function freeRefreshLine(getMessage: GetMessage, now: number): string {
 	});
 }
 
-/** The alert's title: the apps' "Insufficient balance", or for Pro "Data limit reached". */
+/** The alert's title: "You've used today's free data", or for Pro the apps' "Data limit reached". */
 export function outOfBalanceTitle(getMessage: GetMessage, pro: boolean): string {
-	return getMessage(pro ? "data_limit_reached" : "insufficient_balance");
+	return getMessage(pro ? "data_limit_reached" : "out_of_data_free_title");
 }
 
 // ── the browser notification ─────────────────────────────────────────────────

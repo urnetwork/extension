@@ -68,6 +68,10 @@ describe("alerts turned on during an out-of-data episode", () => {
 			removeNetworkClient: vi.fn(async () => true),
 			activeProxyClientIds: vi.fn(async () => null),
 			subscriptionBalance: vi.fn(async () => ({ balanceByteCount: 0, pro: false })),
+			// the data and plan alerts' check, which a grant also starts
+			// (utils/data-plan-alerts-check.ts): a free account reads no details
+			subscriptionWindows: vi.fn(async () => null),
+			issueWelcomeOffer: vi.fn(async () => null),
 		}));
 		// the background's start (restore after 2 s) never runs here
 		vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval"] });
