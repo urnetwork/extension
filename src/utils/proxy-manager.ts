@@ -1,29 +1,48 @@
 // The browser's proxy settings for the install's one hosted proxy
 // (bridge/background.ts): Chromium chrome.proxy fixed_servers with one
 // singleProxy and the bypass list, Firefox a proxy.onRequest listener that
-// answers every request with the one proxy. A kill switch that is off lets a
-// Firefox request fail over to direct; on Chromium the health check takes the
-// proxy off instead (utils/proxy-health.ts). Out of balance, neither happens:
-// the proxy holds the browser's traffic whatever the kill switch says
-// (setTrafficHold, utils/out-of-balance.ts).
+// answers every request with the one proxy.
 //
-// Taking the proxy off releases the setting (Chromium chrome.proxy.settings.clear,
-// Firefox removes its listener): the browser goes back to its own proxy
-// settings, a system or corporate proxy included, not to "direct". On
+// Connected traffic is held (connect/CODESTYLE.md, "Connected apps hold
+// traffic until a provider is available", owner 2026-12-16). While the proxy
+// is set, every request that is not on the bypass list goes to the proxy and
+// nowhere else: Firefox's listener lists no direct
+// fallback, and nothing takes the proxy off because it stops answering
+// (utils/proxy-health.ts). A request through a proxy that does not answer
+// fails, and the browser's pages retry it, until the proxy answers or the
+// user presses Disconnect. Until 2026-12-16 a kill switch that was off let a
+// Firefox request fail over to direct after 5 s, and let the Chromium health
+// check take the proxy off after three failed checks; out of balance already
+// held the traffic (owner, 2026-11-11). The extension has no kill switch since
+// (owner, 2026-12-16). The bypass list is unchanged: the operator's services
+// and the local network (utils/bypass-rules.ts).
+//
+// Firefox's listener is registered once, at the background's top level, and
+// stays registered (registerFirefoxListener). Firefox wakes a suspended
+// background for a listener registered there, and holds the request until the
+// listener answers; one added later, after the saved connection was read, does
+// not wake it, so the requests of a suspended or restarting background went by
+// the browser's own settings while connected (until 2026-12-16). Until the
+// saved connection is read, the listener answers with a Promise, so no request
+// goes out before the extension knows whether it is connected.
+//
+// Taking the proxy off releases the setting (Chromium chrome.proxy.settings.clear;
+// on Firefox the listener answers undefined, the browser's own settings): the
+// browser goes back to its own proxy settings, a system or corporate proxy
+// included, not to "direct". On
 // Chromium the setting is the extension's only while the browser says so
 // (levelOfControl): another extension can hold it with priority, and policy can
 // fix it. The extension never applies its proxy over either.
 import { shouldBypass, chromeBypassList, deviceRpcApiHost } from "./bypass-rules";
-import { getKillSwitch } from "./kill-switch";
 import {
 	ProxyControlError,
 	controlOf,
 	isControlRefusal,
 	type ProxySettingReading,
 } from "./proxy-control";
-import { STORAGE_KEY_OUT_OF_BALANCE } from "./proxy-health-report";
 import type {
 	FirefoxGlobal,
+	FirefoxProxyAnswer,
 	FirefoxProxyApi,
 	FirefoxProxyDetails,
 	FirefoxProxyInfo,
@@ -106,44 +125,22 @@ function clearChromeSetting(): Promise<void> {
 
 class ProxyManager {
 	private state: ProxyState = { enabled: false, mode: "direct", config: null };
+	// Firefox: the connected proxy, null while disconnected
 	private firefoxConfig: ProxyConfig | null = null;
 	private firefoxListener: FirefoxProxyRequestListener | null = null;
-	// off until loadKillSwitch reads the setting (utils/kill-switch.ts)
-	private killSwitchEnabled = false;
-	// an out-of-balance episode: the proxy holds the traffic whatever the kill
-	// switch says (utils/proxy-health.ts)
-	private trafficHeld = false;
+	// Firefox: set from the top-level registration until the saved connection
+	// is read (restoreState) or a connect or disconnect sets it; the listener's
+	// answers wait for it
+	private firefoxRestoring: Promise<void> | null = null;
+	private endFirefoxRestoring: (() => void) | null = null;
 
-	async loadKillSwitch(): Promise<void> {
-		this.killSwitchEnabled = await getKillSwitch();
-	}
-
-	setKillSwitchState(enabled: boolean): void {
-		this.killSwitchEnabled = enabled;
-	}
-
-	getKillSwitchState(): boolean {
-		return this.killSwitchEnabled;
-	}
-
-	/** Holds the traffic at the proxy, with no direct fallback, while `held`. */
-	setTrafficHold(held: boolean): void {
-		this.trafficHeld = held;
-	}
-
-	isTrafficHeld(): boolean {
-		return this.trafficHeld;
-	}
-
-	// a restarted background reads whether an out-of-balance episode holds it
-	private async loadTrafficHold(): Promise<void> {
-		const result = await chrome.storage.local.get(STORAGE_KEY_OUT_OF_BALANCE);
-		this.trafficHeld = Boolean(result[STORAGE_KEY_OUT_OF_BALANCE]);
-	}
-
+	/**
+	 * Firefox: whether the listener is registered and answers with the proxy
+	 * (connected). A registered listener with no proxy answers undefined.
+	 */
 	isListenerActive(): boolean {
 		const firefoxProxyApi = getFirefoxProxyApi();
-		if (!firefoxProxyApi?.onRequest || !this.firefoxListener) return false;
+		if (!firefoxProxyApi?.onRequest || !this.firefoxListener || !this.firefoxConfig) return false;
 		try {
 			return firefoxProxyApi.onRequest.hasListener(this.firefoxListener);
 		} catch {
@@ -151,83 +148,130 @@ class ProxyManager {
 		}
 	}
 
+	/**
+	 * Firefox: registers the listener, called synchronously from the
+	 * background's top level (background/index.ts), before anything awaits.
+	 * There it is a persistent listener: Firefox wakes a suspended background
+	 * for it, and a restarted background registers it again in its first turn.
+	 * Until restoreState has read the saved connection, every answer waits for
+	 * it, so a connected browser's requests are never answered by the browser's
+	 * own settings while the background starts. No-op off Firefox.
+	 */
+	registerFirefoxListener(): void {
+		const firefoxProxyApi = getFirefoxProxyApi();
+		if (!firefoxProxyApi?.onRequest) return;
+		if (!this.firefoxRestoring && !this.firefoxConfig) {
+			this.firefoxRestoring = new Promise<void>((resolve) => {
+				this.endFirefoxRestoring = resolve;
+			});
+		}
+		this.ensureFirefoxListenerRegistered(firefoxProxyApi);
+	}
+
+	// the saved connection is known (or a connect or disconnect set it): the
+	// answers that waited go out
+	private firefoxRestored(): void {
+		const end = this.endFirefoxRestoring;
+		this.firefoxRestoring = null;
+		this.endFirefoxRestoring = null;
+		end?.();
+	}
+
+	// Adds the listener once. It is never removed and added again: a listener
+	// taken off and put back after the background's start is not persistent.
+	private ensureFirefoxListenerRegistered(firefoxProxyApi: FirefoxProxyApi): void {
+		const onRequest = firefoxProxyApi.onRequest;
+		if (!onRequest) return;
+		const listener = this.ensureFirefoxListener();
+		let registered = false;
+		try {
+			registered = onRequest.hasListener(listener);
+		} catch {
+			registered = false;
+		}
+		if (!registered) {
+			onRequest.addListener(listener, { urls: ["<all_urls>"] });
+		}
+	}
+
 	/** Returns the single-proxy listener, creating it on first use. */
 	private ensureFirefoxListener(): FirefoxProxyRequestListener {
 		if (this.firefoxListener) return this.firefoxListener;
 
-		this.firefoxListener = (details: FirefoxProxyDetails): FirefoxProxyInfo[] => {
-			const config = this.firefoxConfig;
-			if (!config) return [{ type: "direct" }];
-
-			try {
-				const { hostname } = new URL(details.url);
-				// the connected proxy's own device-rpc api host must stay direct
-				const apiHost = deviceRpcApiHost(config.host);
-				if (shouldBypass(hostname, apiHost ? [apiHost] : [])) return [{ type: "direct" }];
-			} catch {
-				return [{ type: "direct" }];
-			}
-
-			const proxyInfo: FirefoxProxyInfo = {
-				type: firefoxProxyType(config.scheme),
-				host: config.host,
-				port: config.port,
-				failoverTimeout: 5,
-			};
-
-			if (config.username) proxyInfo.username = config.username;
-			if (config.password) proxyInfo.password = config.password;
-
-			if (this.killSwitchEnabled || this.trafficHeld) {
-				return [proxyInfo];
-			}
-			return [proxyInfo, { type: "direct" }];
+		this.firefoxListener = (details: FirefoxProxyDetails) => {
+			// the background is starting: answer once the saved connection is read
+			const restoring = this.firefoxRestoring;
+			if (restoring) return restoring.then(() => this.firefoxAnswer(details));
+			return this.firefoxAnswer(details);
 		};
 
 		return this.firefoxListener;
 	}
 
+	/**
+	 * The listener's answer. Connected, every request that is not on the bypass
+	 * list gets the one proxy and nothing after it: `[proxy, null]`. Firefox fails a proxy that does not answer over to the
+	 * next entry, and after the last entry to the browser's own proxy settings
+	 * unless the list ends in null (ProxyChannelFilter.sys.mjs
+	 * createProxyInfoFromData), so the null keeps a request from leaving by a
+	 * system or corporate proxy too. Until 2026-12-16 a kill switch that was
+	 * off added { type: "direct" } after the proxy, and the request went out in
+	 * the clear after 5 s. Disconnected, undefined: the browser's own settings.
+	 */
+	private firefoxAnswer(details: FirefoxProxyDetails): FirefoxProxyAnswer {
+		const config = this.firefoxConfig;
+		if (!config) return undefined;
+
+		// failoverTimeout only says how long Firefox skips a proxy that failed;
+		// with no other entry it tries the proxy again
+		const proxyInfo: FirefoxProxyInfo = {
+			type: firefoxProxyType(config.scheme),
+			host: config.host,
+			port: config.port,
+			failoverTimeout: 5,
+		};
+
+		if (config.username) proxyInfo.username = config.username;
+		if (config.password) proxyInfo.password = config.password;
+
+		let hostname: string;
+		try {
+			hostname = new URL(details.url).hostname;
+		} catch {
+			// a url with no host to check against the bypass list is held too
+			return [proxyInfo, null];
+		}
+		// the operator's services, the local network, and the connected proxy's
+		// own device-rpc api host take the browser's own route
+		// (utils/bypass-rules.ts). Firefox answers { type: "direct" } with the
+		// browser's own proxy settings when it has any.
+		const apiHost = deviceRpcApiHost(config.host);
+		if (shouldBypass(hostname, apiHost ? [apiHost] : [])) return [{ type: "direct" }];
+
+		return [proxyInfo, null];
+	}
+
 	private addFirefoxProxyListener(config: ProxyConfig): void {
 		const firefoxProxyApi = getFirefoxProxyApi();
 		if (!firefoxProxyApi?.onRequest) return;
-
-		const listener = this.ensureFirefoxListener();
 		this.firefoxConfig = config;
-
-		try {
-			if (firefoxProxyApi.onRequest.hasListener(listener)) {
-				firefoxProxyApi.onRequest.removeListener(listener);
-			}
-		} catch {
-			// Ignore stale listener cleanup failures.
-		}
-
-		firefoxProxyApi.onRequest.addListener(listener, {
-			urls: ["<all_urls>"],
-		});
+		// registered at the background's top level already; added here only
+		// when it was not (a caller other than the background)
+		this.ensureFirefoxListenerRegistered(firefoxProxyApi);
+		this.firefoxRestored();
 	}
 
+	// Disconnected: the listener stays registered, so it stays persistent, and
+	// answers undefined, the browser's own settings, as no listener would.
 	private removeFirefoxProxyListener(): void {
-		const firefoxProxyApi = getFirefoxProxyApi();
-		if (firefoxProxyApi?.onRequest && this.firefoxListener) {
-			try {
-				if (firefoxProxyApi.onRequest.hasListener(this.firefoxListener)) {
-					firefoxProxyApi.onRequest.removeListener(this.firefoxListener);
-				}
-			} catch {
-				// Ignore cleanup failures.
-			}
-		}
 		this.firefoxConfig = null;
-		// Note: this.firefoxListener is intentionally NOT nulled here. Keeping the
-		// reference allows isListenerActive() to call hasListener() after removal and
-		// correctly return false, rather than short-circuiting on the null check.
+		this.firefoxRestored();
 	}
 
 	/**
 	 * Who holds the browser's proxy setting, and the mode in effect. Firefox's
 	 * listener is consulted per request, so there the extension holds it while
-	 * the listener is in place.
+	 * the listener is in place and answers with the proxy.
 	 */
 	async readControl(): Promise<ProxySettingReading> {
 		if (isFirefoxProxyApiAvailable()) {
@@ -365,8 +409,8 @@ class ProxyManager {
 	 */
 	async disable(): Promise<void> {
 		if (isFirefoxProxyApiAvailable()) {
-			// Firefox: the extension sets no proxy setting, so removing its
-			// listener is the release
+			// Firefox: the extension sets no proxy setting, so a listener that
+			// answers undefined (the browser's own settings) is the release
 			this.removeFirefoxProxyListener();
 			this.state = { enabled: false, mode: "direct", config: null };
 			chrome.storage.local.set({
@@ -406,30 +450,33 @@ class ProxyManager {
 	 * the saved intent stays for a later start.
 	 */
 	async restoreState(): Promise<void> {
-		await this.loadKillSwitch();
-		await this.loadTrafficHold();
-
 		if (isFirefoxProxyApiAvailable()) {
-			const result = await chrome.storage.local.get([
-				STORAGE_KEYS.ENABLED,
-				STORAGE_KEYS.CONFIG,
-				"multi_ip_slots",
-			]);
+			// the answers the top-level listener held go out once the saved
+			// connection is read, whatever it says (registerFirefoxListener)
+			try {
+				const result = await chrome.storage.local.get([
+					STORAGE_KEYS.ENABLED,
+					STORAGE_KEYS.CONFIG,
+					"multi_ip_slots",
+				]);
 
-			// An older version's pool: its saved fixed config, if any, is stale, so
-			// nothing is restored, and the background replaces the pool with the
-			// install's one client (bridge/background.ts migrateLegacyMultiIp)
-			if (result["multi_ip_slots"] !== undefined) {
-				return;
-			}
-
-			const stored = result[STORAGE_KEYS.CONFIG] as ProxyConfig | undefined;
-			if (result[STORAGE_KEYS.ENABLED] && stored) {
-				try {
-					await this.enable(stored);
-				} catch {
-					throw new Error("Failed to restore saved Firefox proxy config");
+				// An older version's pool: its saved fixed config, if any, is stale, so
+				// nothing is restored, and the background replaces the pool with the
+				// install's one client (bridge/background.ts migrateLegacyMultiIp)
+				if (result["multi_ip_slots"] !== undefined) {
+					return;
 				}
+
+				const stored = result[STORAGE_KEYS.CONFIG] as ProxyConfig | undefined;
+				if (result[STORAGE_KEYS.ENABLED] && stored) {
+					try {
+						await this.enable(stored);
+					} catch {
+						throw new Error("Failed to restore saved Firefox proxy config");
+					}
+				}
+			} finally {
+				this.firefoxRestored();
 			}
 			return;
 		}

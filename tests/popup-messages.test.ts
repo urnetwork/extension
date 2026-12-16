@@ -60,16 +60,12 @@ describe("the popup's text", () => {
 			"connected",
 			"disconnected",
 			"site_app_connecting",
-			"extension_status_proxy_not_answering",
-			"extension_proxy_unreachable_kill_switch",
-			"extension_proxy_fell_back",
+			"conn_finding_providers",
+			"extension_waiting_for_provider_held",
 			"extension_connect_failed",
 			"extension_proxy_active_network_unreachable",
-			"extension_kill_switch_blocks_on_failure",
-			"extension_kill_switch_may_leak_on_failure",
 			"extension_ip_checking",
 			"extension_ip_unavailable",
-			// kill_switch is left out: de, es, fr and ru keep "Kill switch" as is
 			"sign_out",
 		];
 		const english = catalog("en");
@@ -86,6 +82,8 @@ describe("the popup's text", () => {
 		const hardCoded = [
 			"Proxy not answering",
 			"Proxy active but network unreachable.",
+			"Finding providers",
+			"Pages won't load in this browser",
 			"Blocks traffic on failure",
 			"Traffic may leak on failure",
 			"Checking IP...",
@@ -105,6 +103,35 @@ describe("the popup's text", () => {
 			for (const literal of hardCoded) if (text.includes(literal)) found.push(`${file}: ${literal}`);
 		}
 		expect(found).toEqual([]);
+	});
+
+	// Owner rule 2026-12-16 (connect/CODESTYLE.md, "Connected apps hold traffic
+	// until a provider is available"): a connected browser's traffic waits for
+	// a provider, and the popup has no kill switch (owner, 2026-12-16). The
+	// strings that said otherwise (the kill switch's label and two subtitles,
+	// one of them "Traffic may leak on failure"; the fallback's "turned it off";
+	// the kill switch as what keeps the browser offline) are looked up nowhere,
+	// and the store retired them for web.
+	it("no string says a connected browser leaks, falls back, or is held by the kill switch", () => {
+		const retired = [
+			"extension_kill_switch_blocks_on_failure",
+			"extension_kill_switch_may_leak_on_failure",
+			"extension_proxy_fell_back",
+			"extension_proxy_unreachable_kill_switch",
+			"extension_status_proxy_not_answering",
+			// the kill switch's own label: the popup has no kill switch (owner,
+			// 2026-12-16)
+			"kill_switch",
+		];
+		const keys = lookedUpKeys();
+		expect(keys.filter((key) => retired.includes(key))).toEqual([]);
+		expect(keys).toEqual(
+			expect.arrayContaining(["conn_finding_providers", "extension_waiting_for_provider_held"]),
+		);
+		for (const locale of LOCALES) {
+			const messages = catalog(locale);
+			expect(retired.filter((key) => key in messages), locale).toEqual([]);
+		}
 	});
 
 	// The extension signs in with a session of its own (owner decision

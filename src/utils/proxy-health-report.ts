@@ -4,14 +4,19 @@
 // (utils/connection-manager.ts reattach):
 // - unanswered: the first check after a connect found no answer in time; the
 //   proxy stays set and the checks go on (checkAfterConnect);
-// - unreachable: the proxy failed its checks and the kill switch keeps it set;
-// - fell_back: the proxy failed its checks and was taken off;
+// - unreachable: the proxy failed its checks failuresBeforeUnreachable times in
+//   a row; it stays set and the checks go on;
 // - out_of_balance: a check failed because the account has no data left, and
-//   the proxy stays set whatever the kill switch says (an out-of-balance
-//   episode, kept with its plan under STORAGE_KEY_OUT_OF_BALANCE).
-// A passing check, a connect and a disconnect end it. Its own module so the
-// popup and the proxy manager read it without loading the health check.
-export type ProxyHealthReport = "unanswered" | "unreachable" | "fell_back" | "out_of_balance";
+//   the proxy stays set (an out-of-balance episode, kept with its plan under
+//   STORAGE_KEY_OUT_OF_BALANCE).
+// The proxy stays set in all three: the browser's
+// traffic waits at it (owner rule 2026-12-16). The popup shows the first two
+// as waiting for a provider. A passing check, a connect and a disconnect end
+// the report. An older version also kept "fell_back" (the proxy taken off with
+// the kill switch off), which reads as no report: the proxy is off, and the
+// popup shows Disconnected. Its own module so the popup reads it without
+// loading the health check.
+export type ProxyHealthReport = "unanswered" | "unreachable" | "out_of_balance";
 
 // free: the free plan, which the next free grant (00:00 UTC), an upgrade or a
 // data pack ends; pro: a Pro account at its plan's data, which is never
@@ -45,9 +50,7 @@ export async function proxyHealthReport(): Promise<ProxyHealthReport | null> {
 }
 
 export function parseReport(value: unknown): ProxyHealthReport | null {
-	return value === "unanswered" || value === "unreachable" || value === "fell_back" || value === "out_of_balance"
-		? value
-		: null;
+	return value === "unanswered" || value === "unreachable" || value === "out_of_balance" ? value : null;
 }
 
 /** Whether the first check after a connect may be running. */

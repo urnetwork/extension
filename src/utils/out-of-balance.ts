@@ -3,7 +3,7 @@
 // never disconnect when the balance runs out, because a disconnect the user did
 // not make can leak their traffic (owner, 2026-10-02): they alert, post a local
 // notification, and leave disconnecting to the user. So the extension keeps
-// its proxy set, whatever the kill switch says, the popup shows the alert and
+// its proxy set, as it does at any failure, the popup shows the alert and
 // Disconnect, and the toolbar icon shows a "!" (and the browser a
 // notification, once the user turned alerts on).
 //

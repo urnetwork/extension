@@ -50,6 +50,29 @@ describe("bridge verb dispatch", () => {
 		expect(res.data).toMatchObject({ outOfDataHeld: true });
 	});
 
+	// Owner rule 2026-12-16 (connect/CODESTYLE.md, "Connected apps hold traffic
+	// until a provider is available"): connected, the extension holds the
+	// browser's traffic at its proxy, and it has no kill switch (owner,
+	// 2026-12-16). An older extension sent killSwitch and went direct with it
+	// off, so a page can tell the two apart: ur.io reads a killSwitch that is
+	// not a boolean as unknown (extensionStore.js), and an older stored value
+	// is not reported.
+	it("GET_STATUS says connected traffic is held, and reports no kill switch", async () => {
+		h.chrome.seedStorage({ kill_switch_enabled: true });
+		const res = await app.request("GET_STATUS");
+		expect(res.data).toMatchObject({ connectedHeld: true });
+		expect(res.data).not.toHaveProperty("killSwitch");
+	});
+
+	it("the kill switch's verbs are gone: an older page's GET_KILL_SWITCH and SET_KILL_SWITCH are unknown", async () => {
+		for (const verb of ["GET_KILL_SWITCH", "SET_KILL_SWITCH"]) {
+			const res = await app.request(verb, { enabled: true });
+			expect(res.ok).toBe(false);
+			expect(res.error).toBe(`Unknown verb: ${verb}`);
+		}
+		expect(h.chrome.getStored("kill_switch_enabled")).toBeUndefined();
+	});
+
 	it("GET_STATUS preserves the device session when Chrome lowercases the proxy hostname", async () => {
 		const { record } = await h.seedLiveSession();
 		const signedProxyId = "0123456789ABCDEFGHIJKLMNOPQRSTUV";

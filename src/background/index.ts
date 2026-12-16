@@ -16,8 +16,6 @@ import { backgroundDataPlanAlertsDeps, dataPlanAlerts, runDataPlanAlerts } from 
 import { OUT_OF_DATA_OFFER_MESSAGE } from "../utils/out-of-data-offer";
 import { outOfDataOffer } from "../utils/out-of-data-offer-issue";
 import { getMessage, uiLanguage } from "../utils/i18n";
-import { getKillSwitch } from "../utils/kill-switch";
-import { applyKillSwitchSetting } from "../utils/kill-switch-apply";
 import {
 	connectFromPopup,
 	disconnectFromPopup,
@@ -26,7 +24,6 @@ import {
 	initBridge,
 	migrateLegacyMultiIp,
 	migrateToOwnSignIn,
-	notifySessionChanged,
 	proxyViewForPopup,
 	signInWithCode,
 } from "../bridge/background";
@@ -38,6 +35,16 @@ import type { CodeSignInAnswer } from "../utils/code-sign-in";
 import { POPUP_CODE_SIGN_IN } from "../utils/own-sign-in";
 
 const HEALTH_ALARM_NAME = "node-health-check";
+
+// Firefox: the proxy listener, registered here in the background's first turn,
+// before anything awaits. Only a listener registered at the top level is
+// persistent: Firefox wakes a suspended background for it and holds each
+// request until it answers, and it answers once the saved connection is read
+// (utils/proxy-manager.ts registerFirefoxListener). Before 2026-12-16 it was
+// added only after that read, so a suspended or restarting background let a
+// connected browser's requests go by the browser's own settings. No-op on
+// Chromium, whose proxy setting outlives the service worker.
+proxyManager.registerFirefoxListener();
 
 // app content-channel bridge (ur.io app ↔ extension)
 initBridge();
@@ -80,7 +87,7 @@ if (!isFirefox() && chrome.proxy?.settings?.onChange) {
 // One check at a time, and a burst of proxy errors counts once
 // (utils/proxy-health.ts requestHealthCheck).
 function healthCheck(trigger: ProxyHealthTrigger): void {
-	requestHealthCheck(trigger, notifySessionChanged).catch((err) => {
+	requestHealthCheck(trigger).catch((err) => {
 		console.error(`Health check (${trigger}) failed:`, err);
 	});
 }
@@ -154,6 +161,16 @@ async function connectCheckAnswer(health: Promise<ProxyHealthOutcome | null>): P
 }
 
 // ── Startup ───────────────────────────────────────────────────────────────────
+
+// An older version's kill switch setting. The extension has no kill switch
+// (owner, 2026-12-16): while connected the proxy holds the browser's traffic
+// whatever it said, and the extension cannot block a browser it does not
+// proxy, so the setting decided nothing. Removed at every start, so no stored
+// value outlives the toggle that set it.
+export const LEGACY_KILL_SWITCH_KEY = "kill_switch_enabled";
+chrome.storage.local.remove(LEGACY_KILL_SWITCH_KEY).catch((err) => {
+	console.error("Failed to remove the old kill switch setting:", err);
+});
 
 // Restore the saved proxy, then replace an older version's multi-IP pool with
 // the install's one client (bridge/background.ts migrateLegacyMultiIp), then
@@ -261,7 +278,7 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
 					? {
 							success: true,
 							session: outcome.session,
-							...(await connectCheckAnswer(checkAfterConnect(notifySessionChanged))),
+							...(await connectCheckAnswer(checkAfterConnect())),
 						}
 					: popupFailure(outcome.error, outcome.code),
 			)
@@ -307,24 +324,6 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
 				sendResponse({ success: true, state: proxyManager.getState() });
 			});
 
-		return true;
-	}
-
-	if (message.type === "SET_KILL_SWITCH") {
-		const enabled = Boolean(message.enabled);
-		applyKillSwitchSetting(enabled)
-			.then(() => sendResponse({ success: true }))
-			.catch((err: Error) => {
-				console.error("Failed to set kill switch:", err);
-				sendResponse({ success: false, error: err.message });
-			});
-		return true;
-	}
-
-	if (message.type === "GET_KILL_SWITCH") {
-		getKillSwitch().then((enabled) => {
-			sendResponse({ success: true, enabled });
-		});
 		return true;
 	}
 

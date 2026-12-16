@@ -34,7 +34,7 @@ describe("the popup's unreachable warning", () => {
 			expect(reachabilityAtStatus(failedChecks(3), status), status).toEqual(REACHABLE);
 		}
 		// a proxy that does not answer is still set
-		expect(reachabilityAtStatus(failedChecks(3), "degraded").unreachable).toBe(true);
+		expect(reachabilityAtStatus(failedChecks(3), "waiting").unreachable).toBe(true);
 		expect(reachabilityAtStatus(failedChecks(3), "connected").unreachable).toBe(true);
 	});
 
@@ -56,7 +56,7 @@ describe("the browser's address", () => {
 	it("is another one once the proxy came, went or was replaced", () => {
 		const changes: [ConnectionStatus, ConnectionStatus][] = [
 			["connected", "idle"],
-			["degraded", "idle"],
+			["waiting", "idle"],
 			["out_of_balance", "idle"],
 			// the health check took the proxy off
 			["connected", "error"],
@@ -64,7 +64,7 @@ describe("the browser's address", () => {
 			["blocked", "connected"],
 			// a connect ended, at the same location or another
 			["connecting", "connected"],
-			["connecting", "degraded"],
+			["connecting", "waiting"],
 			["connecting", "error"],
 		];
 		for (const [from, to] of changes) expect(addressChanged(from, to), `${from} to ${to}`).toBe(true);
@@ -73,8 +73,8 @@ describe("the browser's address", () => {
 	it("is the same one otherwise", () => {
 		const same: [ConnectionStatus, ConnectionStatus][] = [
 			// the same proxy, answering again or not
-			["connected", "degraded"],
-			["degraded", "connected"],
+			["connected", "waiting"],
+			["waiting", "connected"],
 			["out_of_balance", "connected"],
 			["connected", "connected"],
 			["error", "idle"],

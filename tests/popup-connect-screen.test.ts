@@ -6,15 +6,22 @@
 // location list, and a signed-in user. Its text comes from the extension's
 // generated catalogs (public/_locales, through the chrome mock's i18n).
 //
-// - degraded (the kill switch keeps a proxy that does not answer): the popup
-//   showed "Reconnecting..." with a spinner, in the status line and above the
-//   button, while the reason the manager set was never shown, and nothing
-//   reconnects (utils/proxy-health.ts). It shows the reason, and the status
-//   line says the proxy is not answering.
-// - before the stored kill switch is read the toggle rendered on ("Blocks
-//   traffic on failure"), though the setting is off unless turned on; the
-//   location sync toggle rendered off whatever was stored. Neither toggle now
-//   shows a state until its setting is read.
+// - waiting (a proxy that is set and does not answer; "degraded" until
+//   2026-12-16): the popup showed "Reconnecting..." with a spinner, in the
+//   status line and above the button, while the reason the manager set was
+//   never shown, and nothing reconnects (utils/proxy-health.ts). It shows why
+//   pages don't load, and the status line says it is finding providers.
+// - before the stored kill switch is read the toggle rendered on, though the
+//   setting is off unless turned on; the location sync toggle rendered off
+//   whatever was stored. Neither toggle now shows a state until its setting is
+//   read.
+//
+// Owner rule 2026-12-16 (connect/CODESTYLE.md, "Connected apps hold traffic
+// until a provider is available"): a connected browser's traffic waits at the
+// proxy for a provider. The waiting state says so with no word of the kill
+// switch (it used to name it as what kept the browser offline). The kill
+// switch itself is gone from the popup (owner, 2026-12-16): it had no case left
+// to decide.
 //
 // Owner approval 2026-11-11:
 // - a location change that failed with the previous proxy still set showed
@@ -40,12 +47,7 @@ import { createElement, type FC } from "react";
 import { renderToString } from "react-dom/server";
 import { MemoryRouter } from "react-router-dom";
 import { installChromeMock, message, type ChromeMock } from "./chrome-mock";
-import type {
-	BlockedProxy,
-	ConnectionStatus,
-	DegradedCause,
-	OutOfBalanceAlert,
-} from "../src/utils/connection-manager";
+import type { BlockedProxy, ConnectionStatus, OutOfBalanceAlert } from "../src/utils/connection-manager";
 import type { AlertsPermission } from "../src/utils/use-alerts-permission";
 import type { DataPlanAlerts } from "../src/utils/data-plan-alerts";
 import type { OutOfDataOffer } from "../src/utils/out-of-data-offer";
@@ -59,8 +61,7 @@ const connection: {
 	error: string | null;
 	outOfBalance: OutOfBalanceAlert | null;
 	blocked: BlockedProxy | null;
-	degraded: DegradedCause | null;
-} = { status: "idle", error: null, outOfBalance: null, blocked: null, degraded: null };
+} = { status: "idle", error: null, outOfBalance: null, blocked: null };
 
 vi.mock("@/utils/use-connection-manager", () => ({
 	useConnectionManager: () => ({
@@ -68,7 +69,6 @@ vi.mock("@/utils/use-connection-manager", () => ({
 		error: connection.error,
 		outOfBalance: connection.outOfBalance,
 		blocked: connection.blocked,
-		degraded: connection.degraded,
 		connect: async () => "connected",
 		disconnect: async () => {},
 		endSession: async () => {},
@@ -125,7 +125,6 @@ beforeEach(() => {
 	connection.error = null;
 	connection.outOfBalance = null;
 	connection.blocked = null;
-	connection.degraded = null;
 	alerts.permission = "unread";
 	dataPlan.alerts = { lowData: null, proEnding: null };
 	dataPlan.offer = null;
@@ -175,30 +174,38 @@ const TURN_ON_ALERTS = 'data-testid="turn-on-alerts"';
 const TURN_ON_ALERTS_ROW = 'data-testid="turn-on-alerts-row"';
 
 describe("popup connect screen", () => {
-	it("the kill switch's degraded state shows why, and no reconnect", () => {
-		connection.status = "degraded";
-		connection.degraded = "kill_switch";
+	// The first check after a connect found no answer in time (extension#27),
+	// or the checks found the proxy unreachable: the same state either way,
+	// whatever the kill switch says.
+	it("waiting for a provider: says pages won't load until one answers, with Disconnect and no reconnect", () => {
+		expect(message("extension_waiting_for_provider_held")).toBe(
+			"Pages won't load in this browser until a provider answers or you disconnect.",
+		);
+		connection.status = "waiting";
 
 		const html = render();
 
-		expect(html).toContain("The proxy is not answering. The kill switch keeps the browser offline until it does.");
-		expect(statusLine(html)).toBe("Proxy not answering");
+		expect(statusLine(html)).toBe("Finding providers…");
+		const note = html.match(/data-testid="waiting-for-provider"[^>]*>([^<]*)</)?.[1];
+		expect(note).toBe(message("extension_waiting_for_provider_held"));
+		// not the kill switch's doing, and not a fallback
+		expect(html).not.toContain("The kill switch keeps the browser offline");
+		expect(html).not.toContain("Proxy active but network unreachable.");
 		expect(html).not.toContain("Reconnecting");
 		// the browser is still set to the proxy: disconnecting is how to leave it
 		expect(buttons(html)).toContain("Disconnect");
+		expect(buttons(html)).not.toContain("Connect");
 	});
 
-	// extension#27: the first check after a connect found no answer in time;
-	// the kill switch has decided nothing yet, so its note would be wrong
-	it("degraded after a connect's first check: the proxy is set and traffic does not get through", () => {
-		connection.status = "degraded";
-		connection.degraded = "unanswered";
+	it("waiting after a location change failed: the reason, and no claim it is still connected there", () => {
+		connection.status = "waiting";
+		connection.error = LIMIT;
 
 		const html = render();
 
-		expect(html).toContain("Proxy active but network unreachable.");
-		expect(html).not.toContain("The kill switch keeps the browser offline");
-		expect(statusLine(html)).toBe("Proxy not answering");
+		expect(html).toContain(LIMIT);
+		expect(html).toContain(message("extension_waiting_for_provider_held"));
+		expect(html).not.toContain(message("extension_location_unchanged"));
 		expect(buttons(html)).toContain("Disconnect");
 	});
 
@@ -229,7 +236,7 @@ describe("popup connect screen", () => {
 		const html = render();
 
 		expect(statusLine(html)).toBe("Connected");
-		expect(html).not.toContain("The proxy is not answering");
+		expect(html).not.toContain('data-testid="waiting-for-provider"');
 		expect(html).not.toContain("Reconnecting");
 		expect(html).not.toContain(message("extension_location_unchanged"));
 	});
@@ -277,20 +284,25 @@ describe("popup connect screen", () => {
 		expect(statusLine(html)).toBe("Connected");
 	});
 
-	it("before the stored settings are read, neither toggle shows a state", () => {
+	it("before the stored setting is read, the location sync toggle shows no state", () => {
 		const html = render();
 
-		expect(html).not.toContain("Blocks traffic on failure");
-		expect(html).not.toContain("Traffic may leak on failure");
-		for (const label of ["Kill switch", message("sync_device_location_with_provider")]) {
-			const tag = toggle(html, label);
-			expect(tag).toContain('aria-busy="true"');
-			expect(tag).toContain("disabled");
-			expect(tag).not.toContain("aria-checked");
-			// neither the on track nor a knob
-			expect(tag).not.toContain("--ur-color-green");
-		}
+		const tag = toggle(html, message("sync_device_location_with_provider"));
+		expect(tag).toContain('aria-busy="true"');
+		expect(tag).toContain("disabled");
+		expect(tag).not.toContain("aria-checked");
+		// neither the on track nor a knob
+		expect(tag).not.toContain("--ur-color-green");
 		expect(html).not.toContain("translateX");
+	});
+
+	it("has no kill switch (owner, 2026-12-16), in any state", () => {
+		for (const status of ["loading", "idle", "connecting", "connected", "waiting", "out_of_balance", "error"] as ConnectionStatus[]) {
+			connection.status = status;
+			const html = render();
+			expect(html, status).not.toContain('aria-label="Kill switch"');
+			expect(html, status).not.toContain(">Kill switch<");
+		}
 	});
 
 	it("before the background answers: neither Connect nor Disconnect, and no status", () => {
@@ -440,7 +452,7 @@ describe("popup connect screen", () => {
 			expect(html).toContain(">Turn on alerts</button>");
 			expect(html).toContain("Get a notification when your data runs out.");
 			// below the toggles
-			expect(html.indexOf(TURN_ON_ALERTS_ROW)).toBeGreaterThan(html.indexOf('aria-label="Kill switch"'));
+			expect(html.indexOf(TURN_ON_ALERTS_ROW)).toBeGreaterThan(html.indexOf(`aria-label="${message("sync_device_location_with_provider")}"`));
 		});
 
 		it("granted, not read yet, or a browser that cannot be asked: not offered", () => {
@@ -469,7 +481,7 @@ describe("popup connect screen", () => {
 			expect(notice).toBeGreaterThanOrEqual(0);
 			expect(getPro).toBeGreaterThan(notice);
 			expect(html.indexOf(TURN_ON_ALERTS)).toBeGreaterThan(getPro);
-			expect(html.indexOf(TURN_ON_ALERTS)).toBeLessThan(html.indexOf('aria-label="Kill switch"'));
+			expect(html.indexOf(TURN_ON_ALERTS)).toBeLessThan(html.indexOf(`aria-label="${message("sync_device_location_with_provider")}"`));
 		});
 
 		it("out of data and granted: the alert as it was", () => {
@@ -651,22 +663,18 @@ describe("popup connect screen", () => {
 		mock.setLocale("de");
 		const german = (key: string) => message(key, "de");
 		const english = [
-			"Proxy not answering",
-			"The proxy is not answering. The kill switch keeps the browser offline until it does.",
-			"Blocks traffic on failure",
-			"Traffic may leak on failure",
-			// German writes the kill switch as English does, so its label is no tell
+			"Finding providers…",
+			"Pages won't load in this browser until a provider answers or you disconnect.",
 			"Logout",
 			"Search countries, cities, regions...",
 		];
 
-		connection.status = "degraded";
-		const degraded = render();
-		for (const text of english) expect(degraded).not.toContain(text);
-		expect(degraded).toContain(german("extension_proxy_unreachable_kill_switch"));
-		expect(degraded).toContain(german("sign_out"));
-		expect(degraded).toContain(german("kill_switch"));
-		expect(statusLine(degraded)).toBe(german("extension_status_proxy_not_answering"));
+		connection.status = "waiting";
+		const waiting = render();
+		for (const text of english) expect(waiting).not.toContain(text);
+		expect(waiting).toContain(german("extension_waiting_for_provider_held"));
+		expect(waiting).toContain(german("sign_out"));
+		expect(statusLine(waiting)).toBe(german("conn_finding_providers"));
 
 		for (const [status, key] of [
 			["connected", "connected"],

@@ -1,11 +1,14 @@
 // Releasing the proxy setting (B1, owner approval 2026-11-11). A disconnect,
-// a logout and the health check's fallback set Chromium's proxy to "direct"
+// a logout and the health check's fallback (gone since the owner rule of
+// 2026-12-16: the check keeps the proxy set) set Chromium's proxy to "direct"
 // (proxyManager.disable), which is a value of the extension's own: it kept
 // overriding whatever the browser had under it, a system or corporate proxy
 // included, until the extension was removed. They now clear the setting
 // (chrome.proxy.settings.clear), and the browser's own settings apply again.
-// Firefox sets no proxy setting (its listener answers per request), so
-// removing the listener is its release, as it was.
+// Firefox sets no proxy setting (its listener answers per request). Removing
+// the listener was its release until 2026-12-16; now the listener stays
+// registered, so it stays persistent (utils/proxy-manager.ts
+// registerFirefoxListener), and answers undefined, the browser's own settings.
 //
 // An older version's disconnect left that "direct" in place; a start with no
 // connect intended releases it.
@@ -71,7 +74,11 @@ describe("taking the proxy off releases the browser's setting", () => {
 		expectReleased();
 	});
 
-	it("the health check's fallback with the kill switch off", async () => {
+	// Until 2026-12-16 the health check released the setting here, with the
+	// kill switch off; now a connected browser keeps it until the user
+	// disconnects (connect/CODESTYLE.md, "Connected apps hold traffic until a
+	// provider is available").
+	it("not the health check: the setting stays the extension's", async () => {
 		await h.bridge.connectFromPopup(undefined);
 		const health = await import("../src/utils/proxy-health");
 		const schedule = minuteSchedule(health);
@@ -79,11 +86,12 @@ describe("taking the proxy off releases the browser's setting", () => {
 		// tests/setup.ts fails every fetch: the proxy does not answer
 		for (let i = 0; i < 3; i++) await schedule.check();
 
-		expect(h.chrome.getStored("proxy_health_report")).toBe("fell_back");
-		expectReleased();
+		expect(h.chrome.getStored("proxy_health_report")).toBe("unreachable");
+		expect(h.chrome.levelOfControl()).toBe("controlled_by_this_extension");
+		expect(h.chrome.proxySettingsClearCalls).toHaveLength(0);
 	});
 
-	it("Firefox: the listener goes, and no proxy setting is touched", async () => {
+	it("Firefox: the listener answers with the browser's own settings, and no proxy setting is touched", async () => {
 		const listeners: Array<(details: { url: string }) => unknown> = [];
 		(globalThis as { browser?: unknown }).browser = {
 			proxy: {
@@ -102,7 +110,8 @@ describe("taking the proxy off releases the browser's setting", () => {
 
 		await h.bridge.disconnectFromPopup();
 
-		expect(listeners).toHaveLength(0);
+		expect(listeners).toHaveLength(1);
+		expect((listeners[0] as (details: { url: string }) => unknown)({ url: "https://example.com/" })).toBeUndefined();
 		expect(h.chrome.proxySettingsSetCalls).toHaveLength(0);
 		expect(h.chrome.proxyValue()).toEqual(SYSTEM_PROXY);
 	});

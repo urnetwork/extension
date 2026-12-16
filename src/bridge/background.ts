@@ -9,8 +9,11 @@
 // either bridge into the page.
 //
 // Verbs: PING, GET_STATUS, GET_USER, GET_SESSION, SETUP, RENEW_SESSION,
-// REFRESH_JWT, CONNECT, DISCONNECT, GET_KILL_SWITCH, SET_KILL_SWITCH,
-// GET_GEO_SYNC, SET_PROVIDER_LOCATIONS, SET_LOCATION, SET_PERFORMANCE_PROFILE.
+// REFRESH_JWT, CONNECT, DISCONNECT, GET_GEO_SYNC, SET_PROVIDER_LOCATIONS,
+// SET_LOCATION, SET_PERFORMANCE_PROFILE. GET_KILL_SWITCH and SET_KILL_SWITCH
+// are gone with the extension's kill switch (owner, 2026-12-16): an older page
+// that sends them is answered "Unknown verb", and GET_STATUS no longer has a
+// killSwitch, which such a page reads as unknown.
 // Events (broadcast to every connected ur.io tab): SESSION_CHANGED,
 // USER_CHANGED, GEO_SYNC_CHANGED, APPLY_LOCATION (a popup pick with the time
 // it was made, see handleExtensionLocationChange). This control channel
@@ -63,8 +66,9 @@
 // second one, the install gives its client back first and creates the new one
 // in its slot (giveBackInstallClients). Setup and logout remove the client. The
 // server can remove the client too (ur.io's Proxies page, a trim, the idle
-// reap): once the health check gives up on it, the next connect asks the server
-// whether it still has it and provisions anew if not (savedClientRemoved). Every
+// reap): once the health check finds it unreachable, the next connect asks the
+// server whether it still has it and provisions anew if not
+// (savedClientRemoved). Every
 // client the extension stops using is released through utils/client-release.ts,
 // which keeps a failed release for a later pass: a client that is not removed
 // stays active on the server until its idle reap (about 30 days after its last
@@ -126,8 +130,6 @@ import {
 	clearBridgeSession,
 	type BridgeSessionRecord,
 } from "./session";
-import { getKillSwitch } from "../utils/kill-switch";
-import { applyKillSwitchSetting } from "../utils/kill-switch-apply";
 import { isAllowedOrigin } from "../utils/origins";
 import {
 	clearGeoSyncPosition,
@@ -152,7 +154,7 @@ import {
 	connectLocationPageId,
 	locationIdKey,
 } from "../utils/connect-location-key";
-import { clearFailedClient, clearProxyHealth, failedClientId } from "../utils/proxy-health";
+import { clearFailedClient, clearProxyHealth, failedClientId, reportProxyUnreachable } from "../utils/proxy-health";
 import { closeAllDeviceRpcConnections } from "./device-rpc";
 import { resetDataPlanAlerts } from "../utils/data-plan-alerts";
 
@@ -385,8 +387,8 @@ async function connectInternal(location: ConnectLocation | undefined): Promise<C
 // the install still holds (ur.io's Proxies page, a trim, the idle reap after 30
 // days), and the proxy then refuses every request through it, so applying it
 // again only fails the health check again. It is asked only once the health
-// check gave up on the client (utils/proxy-health.ts), since the answer walks
-// the network's active clients. A list that does not come back keeps the client
+// check found the client unreachable (utils/proxy-health.ts), since the answer
+// walks the network's active clients. A list that does not come back keeps the client
 // and asks again on the next connect; a list that has it ends the question.
 async function savedClientRemoved(record: BridgeSessionRecord, jwt: string): Promise<boolean> {
 	if (!record.clientId || (await failedClientId()) !== record.clientId) return false;
@@ -412,7 +414,7 @@ async function applySavedClient(
 	if (record.clientId) {
 		await chromeStorageAdapter.setItem(STORAGE_KEY_CLIENT_ID, record.clientId);
 	}
-	// a connect starts the health count afresh and ends a fallback to direct
+	// a connect starts the health count afresh and ends a report of a wait
 	await clearProxyHealth();
 	await releaseLegacyPool(jwt, record.clientId);
 
@@ -562,8 +564,9 @@ async function provisionClient(
 //
 // The cap and the create rate refuse alike (client_limit_exceeded), so a
 // replacement the rate refused gives the client back too, and its retry is
-// refused again: the browser is left off the proxy (leaveGivenBackProxy) with
-// the server's "try again in a minute".
+// refused again: a connected browser stays on the proxy of the client it gave
+// back, waiting, with the server's "try again in a minute"
+// (leaveGivenBackProxy).
 async function giveBackInstallClients(jwt: string, networkId: string | null): Promise<boolean> {
 	const record = await loadBridgeSession();
 	if (record?.networkId && record.networkId !== networkId) {
@@ -583,21 +586,24 @@ async function giveBackInstallClients(jwt: string, networkId: string | null): Pr
 	return true;
 }
 
-// The replacement failed after the install gave its clients back, so the
-// browser may still point at a client that is gone. It is taken off, unless
-// the kill switch keeps the browser off the internet until a connect succeeds.
+// The replacement failed after the install gave its clients back, so a
+// connected browser still points at a client that is gone. Its proxy stays
+// set: the user connected, and only their Disconnect
+// takes the proxy off (connect/CODESTYLE.md, "Connected apps hold traffic
+// until a provider is available", owner 2026-12-16). Its traffic waits there
+// until a connect succeeds or the user disconnects, and the popup shows the
+// wait for a provider at once rather than after three failed checks. Until
+// 2026-12-16 a kill switch that was off took the proxy off here. A browser
+// that was not connected has no proxy of the extension's set, and stays as it
+// was.
 async function leaveGivenBackProxy(): Promise<void> {
-	if (!(await getKillSwitch())) {
-		try {
-			await proxyManager.disable();
-			// as at a disconnect: no connection, no provider's location
-			await clearGeoSyncPosition();
-		} catch {
-			// the next connect or the health check takes it off
-		}
-	}
 	await clearProxyHealth();
-	broadcast("SESSION_CHANGED", { session: await getSessionInfo(), reason: "disconnect" });
+	const state = await proxyManager.getActualProxyState();
+	if (state.enabled) {
+		await reportProxyUnreachable();
+	}
+	const session = await getSessionInfo();
+	broadcast("SESSION_CHANGED", { session, reason: session.connected ? "changed" : "disconnect" });
 }
 
 // Takes the proxy off. The install's client stays saved for the next connect.
@@ -1118,20 +1124,21 @@ async function handleVerb(
 			return { version: chrome.runtime.getManifest().version, ...BRIDGE_CAPABILITIES };
 		}
 		case "GET_STATUS": {
-			const [user, session, killSwitch] = await Promise.all([
-				getUser(),
-				getSessionInfo(),
-				getKillSwitch(),
-			]);
+			const [user, session] = await Promise.all([getUser(), getSessionInfo()]);
 			return {
 				version: chrome.runtime.getManifest().version,
 				user,
 				session,
-				killSwitch,
-				// out of data, this extension holds the browser's traffic whatever
-				// the kill switch says (utils/proxy-health.ts); an older one goes
-				// direct with it off, so a page says which one it talks to
+				// out of data, this extension holds the browser's traffic
+				// (utils/proxy-health.ts); an older one went direct with its kill
+				// switch off, so a page says which one it talks to
 				outOfDataHeld: true,
+				// connected, this extension holds the browser's traffic at its
+				// proxy, also when the proxy stops answering, and has no kill
+				// switch (owner, 2026-12-16; utils/proxy-manager.ts). An older one
+				// sent killSwitch and went direct with it off, so a page says
+				// which one it talks to.
+				connectedHeld: true,
 			};
 		}
 		case "GET_USER": {
@@ -1194,14 +1201,6 @@ async function handleVerb(
 		}
 		case "DISCONNECT": {
 			return { session: await serialize(() => disconnectInternal()) };
-		}
-		case "GET_KILL_SWITCH": {
-			return { enabled: await getKillSwitch() };
-		}
-		case "SET_KILL_SWITCH": {
-			const enabled = Boolean(payload?.enabled);
-			await applyKillSwitchSetting(enabled);
-			return { enabled };
 		}
 		case "GET_GEO_SYNC": {
 			// the app asks on connect whether it should be pushing provider
@@ -1417,23 +1416,6 @@ function broadcast(event: string, payload: unknown): void {
 			ports.delete(port);
 		}
 	}
-}
-
-// Recompute the session snapshot and broadcast it. Called from the popup
-// message handlers and the health check so app tabs stay current no matter
-// which surface acted. Debounced: several handlers can fire in quick succession.
-let notifyTimer: ReturnType<typeof setTimeout> | null = null;
-export function notifySessionChanged(reason: string = "changed"): void {
-	closeAllDeviceRpcConnections(`device session ${reason}`);
-	if (notifyTimer !== null) {
-		clearTimeout(notifyTimer);
-	}
-	notifyTimer = setTimeout(() => {
-		notifyTimer = null;
-		getSessionInfo()
-			.then((session) => broadcast("SESSION_CHANGED", { session, reason }))
-			.catch(() => {});
-	}, 150);
 }
 
 export function initBridge(): void {

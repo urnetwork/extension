@@ -5,7 +5,7 @@
 // background still says it is set: it answers, over and over, from outside the
 // network. The warning is about the proxy it was counted on, so it ends, and the
 // count with it, as soon as that proxy is not active: at a disconnect, a new
-// connect, a fallback, or another extension's proxy.
+// connect, or another extension's proxy.
 //
 // The address it read is also that connection's, and goes when the address
 // changes (addressChanged).
@@ -26,7 +26,7 @@ const FAILURES_BEFORE_WARNING = 3;
 
 // the proxy is set, and the browser sends through it
 function proxyActive(status: ConnectionStatus): boolean {
-	return status === "connected" || status === "degraded";
+	return status === "connected" || status === "waiting";
 }
 
 /** After the status changed, or was read again. */
@@ -51,7 +51,7 @@ export function reachabilityAfterIpCheck(
 function addressOf(status: ConnectionStatus): "proxy" | "own" | "other" | null {
 	switch (status) {
 		case "connected":
-		case "degraded":
+		case "waiting":
 		case "out_of_balance":
 			return "proxy";
 		case "idle":

@@ -1,9 +1,8 @@
 // A popup toggle for a stored setting (popup/components/ConnectScreen.tsx: the
-// kill switch and location sync). The toggle shows the new value while the
-// change is saved, and goes back to the value before it, saying why, when the
-// save fails: the background could not store the kill switch, or storage
-// refused location sync. A toggle that kept the new value would show a
-// setting the extension does not have until the popup was reopened.
+// location sync). The toggle shows the new value while the change is saved,
+// and goes back to the value before it, saying why, when the save fails:
+// storage refused it. A toggle that kept the new value would show a setting
+// the extension does not have until the popup was reopened.
 
 export type SettingToggleState = {
 	// the value shown; null until the stored value is read
