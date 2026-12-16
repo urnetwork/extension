@@ -35,7 +35,6 @@ import {
 	getGeoSyncPosition,
 	setGeoSyncEnabled as persistGeoSyncEnabled,
 } from "@/utils/geo-sync";
-import { watchKillSwitch } from "@/utils/kill-switch";
 import { toggleSetting, type SettingToggleState } from "@/utils/setting-toggle";
 import type { ProxyView } from "@/utils/proxy-control";
 import {
@@ -72,7 +71,6 @@ export const ConnectScreen: React.FC = () => {
 		error: connectionError,
 		outOfBalance,
 		blocked,
-		degraded,
 		connect,
 		disconnect,
 		endSession,
@@ -113,37 +111,11 @@ export const ConnectScreen: React.FC = () => {
 	const [isLoggingOut, setIsLoggingOut] = useState(false);
 	// the popup's own sign that the set proxy carries nothing (utils/ip-reachability.ts)
 	const [reachability, setReachability] = useState(REACHABLE);
-	// the stored kill switch, unread (null) until it is read: the toggle shows
-	// neither state before then (it is off unless the user turned it on)
-	const [killSwitch, setKillSwitch] = useState<SettingToggleState>(UNREAD);
-
-	useEffect(
-		() =>
-			watchKillSwitch((enabled) =>
-				setKillSwitch((state) => (state.saving ? state : { ...state, value: enabled })),
-			),
-		[],
-	);
-
-	// The background saves it (background/index.ts SET_KILL_SWITCH). A save that
-	// fails puts the toggle back and says so.
-	const handleKillSwitchToggle = useCallback(() => {
-		void toggleSetting(
-			killSwitch,
-			async (enabled) => {
-				const res = (await chrome.runtime.sendMessage({ type: "SET_KILL_SWITCH", enabled })) as
-					| { success?: boolean }
-					| undefined;
-				return res?.success === true;
-			},
-			setKillSwitch,
-		);
-	}, [killSwitch]);
-
 	// ── location sync (geolocation override) ─────────────────────────────────
 	// Opt-in, off by default. Both pieces of state live in chrome.storage.local
 	// so the content scripts read them directly (see content/geo-config.ts) —
-	// this screen only mirrors them. Like the kill switch, unread until read.
+	// this screen only mirrors them. Unread until read: the toggle shows
+	// neither state before then.
 	const [geoSync, setGeoSync] = useState<SettingToggleState>(UNREAD);
 	const [geoPosition, setGeoPosition] = useState<GeoSyncPosition | null>(null);
 
@@ -357,7 +329,7 @@ export const ConnectScreen: React.FC = () => {
 			await showLocation(location);
 
 			const isConnected =
-				status === "connected" || status === "degraded" || status === "out_of_balance";
+				status === "connected" || status === "waiting" || status === "out_of_balance";
 
 			if (isConnected) {
 				try {
@@ -441,11 +413,11 @@ export const ConnectScreen: React.FC = () => {
 	// checkAfterConnect)
 	const isConnecting = status === "connecting";
 	// a proxy that is set and does not answer: the first check after a connect
-	// found no answer in time, or the kill switch keeps it after the checks gave
-	// up; nothing reconnects (utils/proxy-health.ts), so the popup says why the
-	// browser is offline
-	const isDegraded = status === "degraded";
-	// out of data the proxy stays set whatever the kill switch says
+	// found no answer in time, or the checks found it unreachable. It stays set
+	// and holds the browser's traffic (owner rule 2026-12-16), so the popup says the browser is waiting for a provider and
+	// why pages don't load; the checks go on, and Disconnect is the user's
+	const isWaiting = status === "waiting";
+	// out of data the proxy stays set, as for any failure
 	// (utils/out-of-balance.ts); Disconnect is the user's
 	const isOutOfBalance = status === "out_of_balance";
 	const isBlocked = status === "blocked";
@@ -453,10 +425,15 @@ export const ConnectScreen: React.FC = () => {
 	// another extension holding the setting over the extension's own value is
 	// ended by a Disconnect too
 	const showsDisconnect =
-		isActive || isDegraded || isOutOfBalance || isConnecting || (isBlocked && blocked?.intent === true);
+		isActive || isWaiting || isOutOfBalance || isConnecting || (isBlocked && blocked?.intent === true);
 	// a connect failed while the previous proxy stayed set: a location change
 	// that did not happen
-	const keptProxyError = (isActive || isDegraded || isOutOfBalance) && connectionError !== null;
+	const keptProxyError = (isActive || isWaiting || isOutOfBalance) && connectionError !== null;
+	// Waiting, the previous proxy may not carry the browser anywhere (its client
+	// may even be gone: bridge/background.ts leaveGivenBackProxy), so the popup
+	// does not say the browser is still connected at the previous location: the
+	// waiting note says what holds
+	const keptLocationNote = keptProxyError && !isWaiting;
 
 	// out of data, the alert's own title, as every app's (SPEC.md P17): never
 	// "Insufficient balance"
@@ -466,8 +443,8 @@ export const ConnectScreen: React.FC = () => {
 			? getMessage("connected")
 			: isConnecting
 				? getMessage("site_app_connecting")
-				: isDegraded
-					? getMessage("extension_status_proxy_not_answering")
+				: isWaiting
+					? getMessage("conn_finding_providers")
 					: isOutOfBalance
 						? outOfBalanceTitle(getMessage, outOfBalance?.plan === "pro")
 						: isBlocked
@@ -560,13 +537,13 @@ export const ConnectScreen: React.FC = () => {
 						</UrButton>
 					)}
 
-					{isDegraded && (
-						<p className="mt-2 text-xs" style={{ color: "var(--ur-color-yellow-light)" }}>
-							{getMessage(
-								degraded === "unanswered"
-									? "extension_proxy_active_network_unreachable"
-									: "extension_proxy_unreachable_kill_switch",
-							)}
+					{isWaiting && (
+						<p
+							className="mt-2 text-xs"
+							data-testid="waiting-for-provider"
+							style={{ color: "var(--ur-color-yellow-light)" }}
+						>
+							{getMessage("extension_waiting_for_provider_held")}
 						</p>
 					)}
 
@@ -597,11 +574,13 @@ export const ConnectScreen: React.FC = () => {
 							<span className="text-xs" style={{ color: "var(--ur-color-coral)" }}>
 								{connectionError}
 							</span>
-							<span className="text-xs opacity-70">{getMessage("extension_location_unchanged")}</span>
+							{keptLocationNote && (
+								<span className="text-xs opacity-70">{getMessage("extension_location_unchanged")}</span>
+							)}
 						</div>
 					)}
 
-					{reachability.unreachable && !isDegraded && !isOutOfBalance && (
+					{reachability.unreachable && !isWaiting && !isOutOfBalance && (
 						<p className="mt-2 text-xs" style={{ color: "var(--ur-color-yellow-light)" }}>
 							{getMessage("extension_proxy_active_network_unreachable")}
 						</p>
@@ -630,33 +609,11 @@ export const ConnectScreen: React.FC = () => {
 				    status line out of the popup */}
 				<div className="px-4 flex-1 min-h-0 overflow-y-auto flex flex-col gap-2">
 					<div className="rounded-xl p-3 flex flex-col gap-3" style={{ background: "var(--color-surface-2)" }}>
-						{/* Kill switch toggle */}
-						<div className="flex flex-col gap-1">
-							<div className="flex items-center justify-between gap-2">
-								<div className="flex flex-col gap-0.5 flex-1 min-w-0">
-									<span className="text-xs font-medium">{getMessage("kill_switch")}</span>
-									<span className="text-[10px] opacity-50 leading-tight">
-										{killSwitch.value === null
-											? " "
-											: killSwitch.value
-												? getMessage("extension_kill_switch_blocks_on_failure")
-												: getMessage("extension_kill_switch_may_leak_on_failure")}
-									</span>
-								</div>
-								<ToggleSwitch
-									enabled={killSwitch.value}
-									onToggle={handleKillSwitchToggle}
-									disabled={killSwitch.saving}
-									label={getMessage("kill_switch")}
-								/>
-							</div>
-							{killSwitch.failed && (
-								<span className="text-[10px] leading-tight" role="alert" style={{ color: "var(--ur-color-coral)" }}>
-									{getMessage("extension_setting_not_saved")}
-								</span>
-							)}
-						</div>
-
+						{/* No kill switch (owner, 2026-12-16): while connected the
+						    browser's traffic waits for a provider whatever it would
+						    say, and the extension cannot block a browser it does not
+						    proxy, so it had no case left to decide. The toggle and
+						    its setting were removed. */}
 						{/* Location sync (geolocation override) */}
 						<div className="flex flex-col gap-1">
 							<div className="flex items-center justify-between gap-2">
@@ -736,7 +693,7 @@ export const ConnectScreen: React.FC = () => {
 							style={{
 								backgroundColor: isActive
 									? "var(--ur-color-green, #22c55e)"
-									: isConnecting || isDegraded || isOutOfBalance
+									: isConnecting || isWaiting || isOutOfBalance
 										? "var(--ur-color-yellow-light, #fbbf24)"
 										: "var(--ur-color-gray, #6b7280)",
 							}}

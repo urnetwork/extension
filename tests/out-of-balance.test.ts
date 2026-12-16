@@ -9,7 +9,11 @@
 // balance, and with no data left it keeps the proxy set whatever the kill
 // switch says, tells the popup (the out-of-data alert), and posts one browser
 // notification per episode where the browser allows it. Other failures keep
-// the documented behaviour.
+// the documented behaviour, which since the owner rule of 2026-12-16
+// (connect/CODESTYLE.md, "Connected apps hold traffic until a provider is
+// available") also keeps the proxy set (and the extension has no kill switch
+// since): three failures
+// report it "unreachable" where they used to take it off ("fell_back").
 //
 // The notification's permission is optional, and only the popup's Turn on
 // alerts asks for it (owner, 2026-11-11, utils/alerts-permission.ts): the
@@ -19,7 +23,7 @@
 // notification anew.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createBridgeHarness, makeJwt, NETWORK_ID, type BridgeHarness } from "./bridge/harness";
-import { message, SYSTEM_PROXY } from "./chrome-mock";
+import { message } from "./chrome-mock";
 import { minuteSchedule, type MinuteSchedule } from "./health-schedule";
 
 // the server's contract floor (utils/out-of-balance.ts OUT_OF_DATA_BYTES)
@@ -120,7 +124,7 @@ describe("out of data", () => {
 		delete (globalThis as { browser?: unknown }).browser;
 	});
 
-	it("kill switch off: the proxy stays set however long it lasts", async () => {
+	it("the proxy stays set however long it lasts", async () => {
 		const outcomes = [];
 		for (let i = 0; i < 6; i++) outcomes.push(await schedule.check());
 
@@ -135,7 +139,9 @@ describe("out of data", () => {
 		expect(h.api.subscriptionBalance).toHaveBeenCalledWith(JWT);
 	});
 
-	it("kill switch on: the alert, not the kill switch's state", async () => {
+	// the extension has no kill switch since 2026-12-16; an older version's
+	// stored setting changes nothing
+	it("an older version's stored kill switch: the alert all the same", async () => {
 		h.chrome.seedStorage({ kill_switch_enabled: true });
 
 		for (let i = 0; i < 4; i++) expect(await schedule.check()).toBe("out_of_balance");
@@ -339,33 +345,37 @@ describe("out of data", () => {
 		expect(h.chrome.proxyValue()).toMatchObject(OUR_PROXY);
 	});
 
-	it("data back while the proxy still does not answer: the documented fallback, counted afresh", async () => {
+	// until 2026-12-16 the third failure here took the proxy off with the kill
+	// switch off; now it reports the proxy unreachable and keeps it set
+	it("data back while the proxy still does not answer: a failure like any, counted afresh, the proxy kept", async () => {
 		await schedule.check();
 		h.api.subscriptionBalance.mockImplementation(async () => DATA_LEFT);
 
 		expect(await schedule.check()).toBe("failing");
 		expect(h.chrome.getStored("proxy_out_of_balance")).toBeUndefined();
 		expect(await schedule.check()).toBe("failing");
-		expect(await schedule.check()).toBe("fell_back");
-		expect(h.chrome.proxyValue()).toEqual(SYSTEM_PROXY);
+		expect(await schedule.check()).toBe("unreachable");
+		expect(h.chrome.proxyValue()).toMatchObject(OUR_PROXY);
 	});
 
-	it("a proxy that does not answer with data left keeps the documented fallback", async () => {
+	it("a proxy that does not answer with data left: unreachable at the third, the proxy kept", async () => {
 		h.api.subscriptionBalance.mockImplementation(async () => DATA_LEFT);
 
 		const outcomes = [];
 		for (let i = 0; i < 3; i++) outcomes.push(await schedule.check());
 
-		expect(outcomes).toEqual(["failing", "failing", "fell_back"]);
-		expect(h.chrome.proxyValue()).toEqual(SYSTEM_PROXY);
+		expect(outcomes).toEqual(["failing", "failing", "unreachable"]);
+		expect(h.chrome.proxyValue()).toMatchObject(OUR_PROXY);
+		expect(h.chrome.proxySettingsClearCalls).toHaveLength(0);
 	});
 
-	it("a balance that does not come back, with no episode, keeps the documented fallback", async () => {
+	it("a balance that does not come back, with no episode: unreachable at the third", async () => {
 		h.api.subscriptionBalance.mockImplementation(async () => null);
 
 		for (let i = 0; i < 2; i++) await schedule.check();
 
-		expect(await schedule.check()).toBe("fell_back");
+		expect(await schedule.check()).toBe("unreachable");
+		expect(h.chrome.proxyValue()).toMatchObject(OUR_PROXY);
 	});
 
 	it("a disconnect or a connect ends the episode and its notification", async () => {
@@ -384,7 +394,10 @@ describe("out of data", () => {
 		expect(h.chrome.getStored("proxy_out_of_balance")).toBeUndefined();
 	});
 
-	it("Firefox: no request goes direct while it lasts, even with the kill switch off", async () => {
+	// Until 2026-12-16 the listener failed a request over to direct with the
+	// kill switch off, except during an episode; now it never does while
+	// connected, before, during or after an episode.
+	it("Firefox: no request goes direct, before, during or after an episode", async () => {
 		const listeners: Array<(details: { url: string }) => unknown> = [];
 		(globalThis as { browser?: unknown }).browser = {
 			proxy: {
@@ -400,24 +413,14 @@ describe("out of data", () => {
 		};
 		await h.bridge.connectFromPopup(undefined);
 		const proxy = { type: "https", host: "SIGNED1.proxy.example.ur", port: 8443, failoverTimeout: 5 };
-		expect(listeners[0]({ url: "https://example.com/" })).toEqual([proxy, { type: "direct" }]);
+		expect(listeners[0]({ url: "https://example.com/" })).toEqual([proxy, null]);
 
 		expect(await schedule.check()).toBe("out_of_balance");
-		expect(listeners[0]({ url: "https://example.com/" })).toEqual([proxy]);
+		expect(listeners[0]({ url: "https://example.com/" })).toEqual([proxy, null]);
 
 		// data is back
 		vi.stubGlobal("fetch", async () => ({ ok: true }));
 		expect(await schedule.check()).toBe("healthy");
-		expect(listeners[0]({ url: "https://example.com/" })).toEqual([proxy, { type: "direct" }]);
-	});
-
-	it("Firefox: a restarted background holds the traffic from the episode it kept", async () => {
-		await schedule.check();
-		const { proxyManager } = await import("../src/utils/proxy-manager");
-		proxyManager.setTrafficHold(false);
-
-		await proxyManager.restoreState();
-
-		expect(proxyManager.isTrafficHeld()).toBe(true);
+		expect(listeners[0]({ url: "https://example.com/" })).toEqual([proxy, null]);
 	});
 });

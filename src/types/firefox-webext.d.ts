@@ -26,9 +26,23 @@ export type FirefoxProxyDetails = {
 	url: string;
 };
 
+/**
+ * What a `proxy.onRequest` listener answers (Firefox's
+ * ProxyChannelFilter.sys.mjs applyFilter and createProxyInfoFromData):
+ * - an array of entries, each later entry the failover of the one before it.
+ *   After the last entry Firefox fails over to the browser's own proxy
+ *   settings, unless the array ends in `null`, which ends the list there;
+ * - `undefined`: the browser's own proxy settings, as if no listener had
+ *   answered;
+ * - a Promise of either, which Firefox awaits before it sends the request.
+ * A listener that throws, or whose Promise rejects, also leaves the request
+ * to the browser's own settings.
+ */
+export type FirefoxProxyAnswer = Array<FirefoxProxyInfo | null> | undefined;
+
 export type FirefoxProxyRequestListener = (
 	details: FirefoxProxyDetails,
-) => FirefoxProxyInfo[];
+) => FirefoxProxyAnswer | Promise<FirefoxProxyAnswer>;
 
 export interface FirefoxProxyOnRequestEvent {
 	addListener(listener: FirefoxProxyRequestListener, filter: { urls: string[] }): void;

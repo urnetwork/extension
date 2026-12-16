@@ -12,14 +12,18 @@
 //   never connected. Now the install gives its own clients back and creates
 //   the replacement in their slot, with the browser never going direct in
 //   between. A network at the cap with no client of this install's is
-//   refused. A retry refused again leaves the browser off the proxy, unless
-//   the kill switch keeps it set.
+//   refused. A retry refused again left the browser off the proxy, unless the
+//   kill switch kept it set; since the owner rule of 2026-12-16
+//   (connect/CODESTYLE.md, "Connected apps hold traffic until a provider is
+//   available") a connected browser keeps the proxy set, and waits, until a
+//   connect succeeds or the user disconnects. The extension has no kill switch
+//   since.
 // - A saved client the server no longer has (removed on ur.io, trimmed, or
 //   idle 30 days) was applied again on every connect, and the browser went
 //   direct three failed checks later, for good. Now a connect after the health
-//   check gave up on the client asks the server for the network's proxies, and
-//   provisions anew when the client is not among them. A connect with no
-//   failure before it asks nothing.
+//   check found the client unreachable asks the server for the network's
+//   proxies, and provisions anew when the client is not among them. A connect
+//   with no failure before it asks nothing.
 import { beforeEach, describe, expect, it } from "vitest";
 import { createBridgeHarness, makeJwt, NETWORK_ID, type BridgeHarness, type FakePort } from "./harness";
 import { SYSTEM_PROXY } from "../chrome-mock";
@@ -88,11 +92,13 @@ describe("the install's client at the proxy cap and after the server removed it"
 	}
 
 	// tests/setup.ts fails every fetch, so each check of the minute schedule
-	// fails; the third takes the proxy off (kill switch off), releasing the
-	// browser's setting
+	// fails; the third reports the proxy unreachable and marks the client
+	// failed. The proxy stays set (until 2026-12-16, with the kill switch off,
+	// the third took it off).
 	async function failHealthChecks(): Promise<void> {
 		for (let i = 0; i < 3; i++) await schedule.check();
-		expect(h.chrome.proxyValue()).toEqual(SYSTEM_PROXY);
+		expect(h.chrome.getStored("proxy_health_report")).toBe("unreachable");
+		expect(h.chrome.proxyValue()).toMatchObject({ mode: "fixed_servers" });
 	}
 
 	beforeEach(async () => {
@@ -130,7 +136,12 @@ describe("the install's client at the proxy cap and after the server removed it"
 		expect(settings).toEqual(["SIGNED1.proxy.example.ur", "SIGNED2.proxy.example.ur"]);
 	});
 
-	it("a replacement refused again after the give-back leaves the browser off the proxy with the server's words", async () => {
+	// Until 2026-12-16 this took the proxy off with the kill switch off, and
+	// the browser went direct. The browser was connected, so it now keeps the
+	// proxy set: its traffic waits there (the client is
+	// gone, so nothing gets through) until a connect succeeds or the user
+	// disconnects, and the popup shows the wait at once.
+	it("a replacement refused again after the give-back keeps a connected browser on the proxy setting", async () => {
 		serveNetwork(5, ["other-1", "other-2", "other-3", "other-4"]);
 		await app.request("CONNECT", { locationId: "location-1" });
 		const RATE_MESSAGE = "Your plan allows 5 new proxies a minute. Try again in a minute, or upgrade to UR Pro for more.";
@@ -139,24 +150,35 @@ describe("the install's client at the proxy cap and after the server removed it"
 			error: { message: RATE_MESSAGE, client_limit_exceeded: true, upgrade_required: true },
 		}));
 		h.chrome.seedStorage({ geo_sync_enabled: true, geo_sync_position: { lat: 52.52, lon: 13.4, updatedAt: Date.now() } });
+		const clearsBefore = h.chrome.proxySettingsClearCalls.length;
 
 		const res = await app.request("CONNECT", { locationId: "location-2" });
 
 		expect(res).toMatchObject({ ok: false, error: RATE_MESSAGE, code: "upgrade_required" });
 		expect(h.api.removeNetworkClient).toHaveBeenCalledWith(clientId(1), JWT);
 		expect(h.chrome.getStored("bridge_session")).toBeUndefined();
-		expect(h.chrome.proxyValue()).toEqual(SYSTEM_PROXY);
-		// off the proxy: pages are told no provider's location
-		expect(h.chrome.getStored("geo_sync_position")).toBeUndefined();
+		// held: nothing goes direct
+		expect(h.chrome.proxyValue()).toMatchObject(fixedProxy(1));
+		expect(h.chrome.proxySettingsClearCalls).toHaveLength(clearsBefore);
+		expect(h.chrome.getStored("proxy_health_report")).toBe("unreachable");
+		// still connected through the proxy: the location stands
+		expect(h.chrome.getStored("geo_sync_position")).toBeDefined();
 		expect(app.events).toContainEqual(
-			expect.objectContaining({ event: "SESSION_CHANGED", payload: expect.objectContaining({ reason: "disconnect" }) }),
+			expect.objectContaining({
+				event: "SESSION_CHANGED",
+				payload: expect.objectContaining({ session: expect.objectContaining({ connected: true }) }),
+			}),
 		);
+
+		// the user's Disconnect takes it off
+		await app.request("DISCONNECT");
+		expect(h.chrome.ownProxyValue()).toBeNull();
 	});
 
-	it("with the kill switch on, a replacement refused again keeps the browser on the proxy setting", async () => {
-		h.chrome.seedStorage({ kill_switch_enabled: true });
+	it("a disconnected browser whose connect is refused again after the give-back stays off the proxy", async () => {
 		serveNetwork(5, ["other-1", "other-2", "other-3", "other-4"]);
 		await app.request("CONNECT", { locationId: "location-1" });
+		await app.request("DISCONNECT");
 		h.api.authNetworkClient.mockImplementation(async () => ({
 			proxy_config_result: null,
 			error: { message: CAP_MESSAGE, client_limit_exceeded: true, upgrade_required: true },
@@ -165,8 +187,12 @@ describe("the install's client at the proxy cap and after the server removed it"
 		const res = await app.request("CONNECT", { locationId: "location-2" });
 
 		expect(res).toMatchObject({ ok: false, code: "upgrade_required" });
-		// fail closed: nothing goes direct
-		expect(h.chrome.proxyValue()).toMatchObject(fixedProxy(1));
+		expect(h.api.removeNetworkClient).toHaveBeenCalledWith(clientId(1), JWT);
+		expect(h.chrome.proxyValue()).toEqual(SYSTEM_PROXY);
+		expect(h.chrome.getStored("proxy_health_report")).toBeUndefined();
+		expect(app.events).toContainEqual(
+			expect.objectContaining({ event: "SESSION_CHANGED", payload: expect.objectContaining({ reason: "disconnect" }) }),
+		);
 	});
 
 	it("an older version's pool of 5 at the free cap is given back for the one client", async () => {
@@ -202,7 +228,7 @@ describe("the install's client at the proxy cap and after the server removed it"
 		expect(h.chrome.proxyValue()).toEqual(SYSTEM_PROXY);
 	});
 
-	it("a connect after the checks gave up provisions anew when the server no longer has the client", async () => {
+	it("a connect after the checks found the client unreachable provisions anew when the server no longer has the client", async () => {
 		serveNetwork(5, []);
 		await app.request("CONNECT");
 		// removed on the server: ur.io's Proxies page, a trim, or the idle reap
@@ -224,7 +250,7 @@ describe("the install's client at the proxy cap and after the server removed it"
 		expect(h.api.activeProxyClientIds).toHaveBeenCalledTimes(1);
 	});
 
-	it("a connect after the checks gave up reuses the client the server still has", async () => {
+	it("a connect after the checks found the client unreachable reuses the client the server still has", async () => {
 		serveNetwork(5, []);
 		await app.request("CONNECT");
 		await failHealthChecks();
@@ -242,7 +268,7 @@ describe("the install's client at the proxy cap and after the server removed it"
 		expect(h.api.activeProxyClientIds).toHaveBeenCalledTimes(1);
 	});
 
-	it("a connect after the checks gave up reuses the client when the list does not come back, and asks again next time", async () => {
+	it("a connect after the checks found the client unreachable reuses it when the list does not come back, and asks again next time", async () => {
 		serveNetwork(5, []);
 		h.api.activeProxyClientIds.mockImplementation(async () => null);
 		await app.request("CONNECT");

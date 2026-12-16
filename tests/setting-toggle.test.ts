@@ -3,9 +3,10 @@
 // SET_KILL_SWITCH and ignored the answer, so when the background could not
 // save it the toggle kept a setting the extension did not have until the popup
 // was reopened, and said nothing. The location sync toggle did the same with
-// its storage write. Both now go through toggleSetting
+// its storage write. Both went through toggleSetting
 // (popup/components/ConnectScreen.tsx), which puts the toggle back and says so
-// when the save fails.
+// when the save fails; the location sync toggle still does, and the kill
+// switch is gone from the extension (owner, 2026-12-16).
 import { describe, expect, it } from "vitest";
 import { toggleSetting, type SettingToggleState } from "../src/utils/setting-toggle";
 
@@ -15,8 +16,7 @@ describe("a setting toggle", () => {
 	it("a save the background refuses puts the toggle back, and says so", async () => {
 		const shown: SettingToggleState[] = [];
 
-		// background/index.ts answers SET_KILL_SWITCH { success: false } on a
-		// storage error
+		// a save that answers it did not store the value
 		const done = await toggleSetting(OFF, async () => false, (state) => shown.push(state));
 
 		expect(shown).toEqual([

@@ -13,42 +13,51 @@
 // is not in a row with the next one (failureRunMs): the run starts over. The
 // times are the computer's, so one that is set back does not hold a count up.
 //
-// What a run of failures does depends on the kill switch (owner, 2026-10-02:
-// off by default):
-// - off: the extension takes the proxy off, releasing the browser's proxy
-//   setting (utils/proxy-manager.ts disable), since a Chromium fixed_servers
-//   proxy has no fallback of its own. The install's client stays saved, and
-//   the next connect applies it again;
-// - on: the proxy stays set and traffic stops until it answers again (fail
-//   closed).
-// Firefox's listener already falls back to direct per request while the kill
-// switch is off (utils/proxy-manager.ts), so there the probe reads healthy and
-// only a kill switch that is on sees the failures.
+// A run of failures never takes the proxy off
+// (connect/CODESTYLE.md, "Connected apps hold traffic until a provider is
+// available", owner 2026-12-16). A connected browser keeps the proxy set, and
+// its traffic waits at the proxy until a check passes or the user presses
+// Disconnect. At failuresBeforeUnreachable failures in a row the checks report
+// the proxy unreachable: the popup shows that the browser is waiting for a
+// provider (utils/connection-manager.ts "waiting"), and the client is marked
+// failed, so the next connect asks the server whether it still has it
+// (bridge/background.ts savedClientRemoved). The checks go on every minute,
+// and the first that passes ends the report.
+//
+// This replaces the kill switch's decision (owner, 2026-10-02: off by
+// default), and the extension has no kill switch any more (owner, 2026-12-16).
+// Off, the extension took the proxy off after three failures and the browser
+// went direct ("fell_back"); on, the proxy stayed set. On Firefox, off
+// also let each request fail over to direct, so there the probe read healthy
+// and only a kill switch that was on saw the failures. Now Firefox's listener
+// has no direct fallback either (utils/proxy-manager.ts), and its probe sees
+// the failures as Chromium's does.
 //
 // Out of balance is not a failure of the proxy (owner, 2026-11-11). A failed
 // probe reads the account balance (bridge/api.ts subscriptionBalance), and
 // with no data left the check starts an out-of-balance episode: the proxy
-// stays set whatever the kill switch says (on Firefox too: no per-request
-// direct while it lasts), the popup shows the out-of-data alert, the toolbar
-// icon a "!", and one browser notification is posted once the browser allows
-// it: the user turned alerts on in the popup (utils/alerts-permission.ts),
-// before the episode or during it. A permission taken back during the episode
-// lets a later grant post it anew (utils/out-of-balance.ts). An episode that
-// starts within 10 minutes of the last one ending posts no new notification
+// stays set, as it does for any failure, the popup shows the out-of-data
+// alert rather than the wait for a provider, the toolbar icon a "!", and one
+// browser notification is posted once the browser allows it: the user turned
+// alerts on in the popup (utils/alerts-permission.ts), before the episode or
+// during it. A permission taken back during the episode lets a later grant
+// post it anew (utils/out-of-balance.ts). An episode that starts within 10
+// minutes of the last one ending posts no new notification
 // (the sdk's quiet time, owner 2026-12-04): near the end of the data, episodes
 // come and go, and the badge and the popup show each one. Each day's new run
-// out still notifies. Nothing falls back to direct for it. The episode ends
-// with a passing check, a balance that has data again, a connect or a
-// disconnect; while it lasts, a balance that does not come back keeps it.
+// out still notifies. The episode ends with a passing check, a balance that
+// has data again, a connect or a disconnect; while it lasts, a balance that
+// does not come back keeps it.
 //
 // A connect from the popup is not Connected until its first check passes
 // (checkAfterConnect, extension#27): setting the proxy does not mean it carries
 // traffic yet. That check probes for up to connectCheckTimeoutMs; the popup
 // shows Connecting until a probe passes. One that finds no answer in that
 // time is a failed run like any other: out of data starts an episode, and
-// otherwise it counts one failure, and the proxy stays set as Degraded
-// ("unanswered") until a check passes or the run of failures reaches the
-// kill switch's decision.
+// otherwise it counts one failure, and the proxy stays set with the report
+// "unanswered", which the popup shows as waiting for a provider, until a check
+// passes. The run of failures goes on from there to "unreachable", which the
+// popup shows the same way.
 //
 // A connect or a disconnect starts the health state afresh (clearProxyHealth).
 // A run that began before it describes a proxy that is no longer there, so it
@@ -58,11 +67,9 @@
 // between two runs. So do the episode and what a run last told the popup
 // (utils/proxy-health-report.ts), for a popup that opens after it.
 import { proxyManager } from "./proxy-manager";
-import { getKillSwitch } from "./kill-switch";
 import { getMessage } from "./i18n";
 import { parseJwtClaims } from "./jwt-claims";
 import { notificationsGranted } from "./alerts-permission";
-import { clearGeoSyncPosition } from "./geo-sync";
 import {
 	isOutOfData,
 	clearOutOfDataBadge,
@@ -91,9 +98,10 @@ export type ProxyHealthSettings = {
 	probeUrl: string;
 	// ms before a probe counts as failed
 	probeTimeoutMs: number;
-	// failed runs in a row before the kill switch decides; non-positive never
-	// takes the proxy off
-	failuresBeforeFallback: number;
+	// failed runs in a row before the checks report the proxy unreachable (the
+	// popup's wait for a provider) and mark its client failed; non-positive
+	// never does. The proxy stays set either way.
+	failuresBeforeUnreachable: number;
 	// ms that must pass after a counted failure before another failure counts,
 	// and before a proxy error starts a check. Under the one-minute schedule,
 	// so a late alarm still counts.
@@ -118,7 +126,7 @@ export function defaultProxyHealthSettings(): ProxyHealthSettings {
 		probeTimeoutMs: 8_000,
 		// three failures of the one-minute schedule: a proxy host restart or a
 		// brief network loss recovers inside it
-		failuresBeforeFallback: 3,
+		failuresBeforeUnreachable: 3,
 		failureSpacingMs: 45_000,
 		failureRunMs: 180_000,
 		// a new client usually answers within seconds; this leaves room for two
@@ -132,30 +140,33 @@ export function defaultProxyHealthSettings(): ProxyHealthSettings {
 export const STORAGE_KEY_PROXY_HEALTH_FAILURES = "proxy_health_failures";
 // when the last counted failure was, ms
 export const STORAGE_KEY_PROXY_HEALTH_FAILED_AT = "proxy_health_failed_at";
-// when the extension last took the proxy off for a failing health check
-export const STORAGE_KEY_PROXY_FALLBACK_AT = "proxy_fallback_at";
-// the install's client (bridge/background.ts) that the checks last gave up on:
-// taken off, or kept set by the kill switch. A connect asks the server whether
-// it still has that client before it applies it again. A disconnect keeps it.
+// An older version's record of when it took the proxy off for a failing
+// health check (before 2026-12-16). Nothing writes it now; a connect or a
+// disconnect removes it.
+const STORAGE_KEY_PROXY_FALLBACK_AT = "proxy_fallback_at";
+// the install's client (bridge/background.ts) that the checks last found
+// unreachable (the proxy stays set). A connect asks the server whether it
+// still has that client before it applies it again. A disconnect keeps it.
 export const STORAGE_KEY_PROXY_FAILED_CLIENT_ID = "proxy_failed_client_id";
 // the install's applied client (bridge/background.ts STORAGE_KEY_CLIENT_ID)
 const STORAGE_KEY_CLIENT_ID = "proxy_client_id";
 
 // What a run found: no proxy of ours to check (or a connect or disconnect
 // since the run began), a healthy proxy, a failure that has not reached the
-// threshold, a failing proxy kept set by the kill switch, a failing proxy
-// taken off, or an account with no data left (the proxy kept set).
+// threshold, a failing proxy at or past the threshold ("unreachable"), or an
+// account with no data left. The proxy stays set in every one of them.
 // "unanswered": the first check after a connect found no answer in time, a
-// failure below the threshold that the popup shows as Degraded. "skipped": a
-// proxy error right after a counted failure, which starts no check, or a
-// connect check turned off (connectCheckTimeoutMs).
+// failure below the threshold. The popup shows "unanswered" and
+// "unreachable" as waiting for a provider. "skipped": a proxy error right
+// after a counted failure, which starts no check, or a connect check turned
+// off (connectCheckTimeoutMs). An older version also had "fell_back", the
+// proxy taken off with the kill switch off.
 export type ProxyHealthOutcome =
 	| "idle"
 	| "healthy"
 	| "failing"
 	| "unanswered"
 	| "unreachable"
-	| "fell_back"
 	| "out_of_balance"
 	| "skipped";
 
@@ -209,9 +220,9 @@ async function loadFailures(): Promise<Failures> {
 }
 
 /**
- * Starts the failure count afresh and ends a fallback, an out-of-balance
- * episode, the report a popup would open to, and a run in progress's right to
- * record (a connect or disconnect).
+ * Starts the failure count afresh and ends an out-of-balance episode, the
+ * report a popup would open to, and a run in progress's right to record (a
+ * connect or disconnect).
  */
 export async function clearProxyHealth(now: number = Date.now()): Promise<void> {
 	healthGeneration++;
@@ -224,7 +235,6 @@ export async function clearProxyHealth(now: number = Date.now()): Promise<void> 
 		STORAGE_KEY_OUT_OF_BALANCE,
 		STORAGE_KEY_PROXY_CONNECT_CHECK,
 	]);
-	proxyManager.setTrafficHold(false);
 	if (episode) {
 		await chrome.storage.local.set({ [STORAGE_KEY_OUT_OF_BALANCE_ENDED_AT]: now });
 		await clearOutOfDataNotification();
@@ -280,6 +290,17 @@ async function reportFailure(report: Exclude<ProxyHealthReport, "out_of_balance"
 	tellPopup(report);
 }
 
+/**
+ * Reports the proxy unreachable without a check: the bridge knows the client
+ * the browser points at is gone (a replacement failed after the install gave
+ * it back, bridge/background.ts leaveGivenBackProxy). The proxy stays set, and
+ * the popup shows the wait for a provider until a check passes, a connect or a
+ * disconnect.
+ */
+export async function reportProxyUnreachable(): Promise<void> {
+	await reportFailure("unreachable");
+}
+
 // The account's balance as out of data or not, or null when it did not come
 // back: no jwt, or the api did not answer.
 async function readBalance(): Promise<{ outOfData: boolean; plan: OutOfBalancePlan } | null> {
@@ -297,9 +318,10 @@ async function readBalance(): Promise<{ outOfData: boolean; plan: OutOfBalancePl
 	return { outOfData: isOutOfData(reading), plan: pro ? "pro" : "free" };
 }
 
-// Starts or carries on an out-of-balance episode: no fallback and no failure
-// counted, the proxy holds the traffic, the popup is told, the toolbar badge
-// shows it, and the one notification is posted once the browser allows it.
+// Starts or carries on an out-of-balance episode: no failure counted, the
+// proxy stays set and holds the traffic as at any failure, the popup is told,
+// the toolbar badge shows it, and the one notification is posted once the
+// browser allows it.
 // An episode that starts soon after the last one ended is quiet (the sdk's
 // quiet time): it counts as notified, so it posts no new notification.
 async function holdOutOfBalance(
@@ -313,7 +335,6 @@ async function holdOutOfBalance(
 		since: episode?.since ?? now,
 		notified: episode?.notified ?? quiet,
 	};
-	proxyManager.setTrafficHold(true);
 	// every run, so a browser restart that dropped the badge gets it back
 	await showOutOfDataBadge();
 	if (!next.notified) {
@@ -338,23 +359,22 @@ async function holdOutOfBalance(
 async function endOutOfBalance(now: number): Promise<void> {
 	await chrome.storage.local.remove([STORAGE_KEY_OUT_OF_BALANCE, STORAGE_KEY_PROXY_HEALTH_REPORT]);
 	await chrome.storage.local.set({ [STORAGE_KEY_OUT_OF_BALANCE_ENDED_AT]: now });
-	proxyManager.setTrafficHold(false);
 	await clearOutOfDataNotification();
 	await clearOutOfDataBadge();
 }
 
 /**
- * One run of the check. `notify` is told when the proxy is taken off, so the
- * page's session snapshot follows (bridge/background.ts notifySessionChanged).
+ * One run of the check. It never changes the proxy: a failing proxy stays set,
+ * so the session the pages see does not change either.
  */
 export async function performHealthCheck(
-	notify: (reason: string) => void = () => {},
 	settings: ProxyHealthSettings = defaultProxyHealthSettings(),
 	now: () => number = Date.now,
 ): Promise<ProxyHealthOutcome> {
 	const current = currentGeneration();
-	// Firefox: a restarted background lost its listener; restore it and leave
-	// the check to the next run, which sees fresh state
+	// Firefox: connected, but the listener does not answer with the proxy (the
+	// saved connection was not restored, or the listener went): restore it and
+	// leave the check to the next run, which sees fresh state
 	if (isFirefox() && !proxyManager.isListenerActive()) {
 		const stored = await chrome.storage.local.get("proxy_enabled");
 		if (stored["proxy_enabled"]) {
@@ -387,20 +407,20 @@ export async function performHealthCheck(
 		return "healthy";
 	}
 
-	return failedRun(failuresBefore, episode, now(), settings, notify, current);
+	return failedRun(failuresBefore, episode, now(), settings, current);
 }
 
 // What a run whose probe failed comes to: an out-of-balance episode, a failure
-// counted, or, at the threshold, the kill switch's decision. `current` is
-// false once a connect or disconnect came since the run began; the run then
-// records nothing ("idle"), since it describes a proxy that is gone, and a
-// failure it counted would take the new one off early.
+// counted, or, at the threshold, the report that the proxy is unreachable.
+// None of them takes the proxy off. `current` is false once a connect or
+// disconnect came since the run began; the run then records nothing ("idle"),
+// since it describes a proxy that is gone, and a failure it counted would
+// report the new one unreachable early.
 async function failedRun(
 	failuresBefore: Failures,
 	episode: OutOfBalanceEpisode | null,
 	at: number,
 	settings: ProxyHealthSettings,
-	notify: (reason: string) => void,
 	current: () => boolean,
 ): Promise<ProxyHealthOutcome> {
 	// out of data: the proxy is fine, the account is not
@@ -431,32 +451,20 @@ async function failedRun(
 		[STORAGE_KEY_PROXY_HEALTH_FAILURES]: failures,
 		[STORAGE_KEY_PROXY_HEALTH_FAILED_AT]: at,
 	});
-	if (settings.failuresBeforeFallback <= 0 || failures < settings.failuresBeforeFallback) {
+	if (settings.failuresBeforeUnreachable <= 0 || failures < settings.failuresBeforeUnreachable) {
 		return "failing";
 	}
 
+	// The proxy stays set: a connected browser waits for a provider and never
+	// goes direct on its own (owner rule 2026-12-16). Until then, a kill switch that was off took the proxy off
+	// here. The client is marked failed for the next connect, and the popup is
+	// told the browser is waiting.
 	await markClientFailed();
-	const killSwitch = await getKillSwitch();
 	if (!current()) {
 		return "idle";
 	}
-	if (killSwitch) {
-		// fail closed: the proxy stays set
-		await reportFailure("unreachable");
-		return "unreachable";
-	}
-
-	// the kill switch is off: browse without the proxy rather than through one
-	// that does not answer
-	await proxyManager.disable();
-	// as at a disconnect (bridge/background.ts): the geolocation override stops
-	// reporting a location that nothing is exiting through any more
-	await clearGeoSyncPosition();
-	await chrome.storage.local.remove([STORAGE_KEY_PROXY_HEALTH_FAILURES, STORAGE_KEY_PROXY_HEALTH_FAILED_AT]);
-	await chrome.storage.local.set({ [STORAGE_KEY_PROXY_FALLBACK_AT]: at });
-	notify("health");
-	await reportFailure("fell_back");
-	return "fell_back";
+	await reportFailure("unreachable");
+	return "unreachable";
 }
 
 // the check in progress, which a request while it runs shares
@@ -471,16 +479,15 @@ let connectCheck: Promise<ProxyHealthOutcome> | null = null;
  * ("healthy"), waiting connectCheckRetryMs after each one that fails, for at
  * most connectCheckTimeoutMs. When no probe passed in that time, it is a
  * failed run like any (failedRun): out of data starts an out-of-balance
- * episode; otherwise one failure counts, and below the kill switch's
- * threshold the proxy stays set with the report "unanswered", which the next
- * passing check ends. "idle": the proxy is not this extension's, or a connect
- * or disconnect came since.
+ * episode; otherwise one failure counts, and the proxy stays set with the
+ * report "unanswered" (below failuresBeforeUnreachable; at it, "unreachable"),
+ * which the next passing check ends. "idle": the proxy is not this
+ * extension's, or a connect or disconnect came since.
  *
  * It is the one check at a time: it waits for a check already in progress,
  * and requestHealthCheck shares it while it runs.
  */
 export function checkAfterConnect(
-	notify: (reason: string) => void = () => {},
 	settings: ProxyHealthSettings = defaultProxyHealthSettings(),
 	now: () => number = Date.now,
 	sleep: (ms: number) => Promise<void> = (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
@@ -522,7 +529,6 @@ export function checkAfterConnect(
 				await outOfBalanceEpisode(),
 				now(),
 				settings,
-				notify,
 				current,
 			);
 			if (outcome !== "failing") {
@@ -568,7 +574,6 @@ export function connectCheckOutcome(): Promise<ProxyHealthOutcome | null> {
  */
 export function requestHealthCheck(
 	trigger: ProxyHealthTrigger,
-	notify: (reason: string) => void = () => {},
 	settings: ProxyHealthSettings = defaultProxyHealthSettings(),
 	now: () => number = Date.now,
 ): Promise<ProxyHealthOutcome> {
@@ -577,7 +582,7 @@ export function requestHealthCheck(
 		if (trigger === "proxy_error") {
 			if (rightAfterFailure(await loadFailures(), now(), settings)) return "skipped";
 		}
-		return performHealthCheck(notify, settings, now);
+		return performHealthCheck(settings, now);
 	})();
 	running = run;
 	const done = () => {

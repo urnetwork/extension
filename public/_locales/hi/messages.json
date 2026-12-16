@@ -39,6 +39,10 @@
     "message": "बंद करें",
     "description": "Billing errors. Every one is shown to the user WITH a remedy: a payment error they cannot see is a payment error they will hit again."
   },
+  "conn_finding_providers": {
+    "message": "प्रदाता खोजे जा रहे हैं…",
+    "description": "Connection status while the app has providers but none is proven to work yet (Linux and Windows Connect page headline, Windows tray tooltip)."
+  },
   "connect": {
     "message": "कनेक्ट करें",
     "description": "Button text to connect to URnetwork VPN"
@@ -119,14 +123,6 @@
     "message": "IP उपलब्ध नहीं",
     "description": "Browser extension popup, the IP line at its top, when the check of which IP address the browser's requests leave from failed. Short."
   },
-  "extension_kill_switch_blocks_on_failure": {
-    "message": "विफल होने पर ट्रैफ़िक रोकता है",
-    "description": "Browser extension popup, subtitle under the Kill switch toggle while it is on: if the proxy fails, the browser's traffic stops instead of going out without URnetwork. Short."
-  },
-  "extension_kill_switch_may_leak_on_failure": {
-    "message": "विफल होने पर ट्रैफ़िक लीक हो सकता है",
-    "description": "Browser extension popup, subtitle under the Kill switch toggle while it is off (its default): if the proxy fails, the browser's traffic can go out without URnetwork. Short."
-  },
   "extension_location_unchanged": {
     "message": "ब्राउज़र अब भी पिछले स्थान से कनेक्टेड है।",
     "description": "Browser extension popup, under the reason a location change failed: the change did not happen, and the browser stays connected through the proxy and the location it had before."
@@ -147,10 +143,6 @@
     "message": "प्रॉक्सी सक्रिय है, लेकिन नेटवर्क तक नहीं पहुँचा जा सकता।",
     "description": "Browser extension popup, note under the button: the browser is set to the extension's proxy, but the popup's own IP check found three times running that requests do not leave through URnetwork."
   },
-  "extension_proxy_fell_back": {
-    "message": "प्रॉक्सी जवाब नहीं दे रहा था, इसलिए एक्सटेंशन ने उसे बंद कर दिया। जब तक आप फिर से कनेक्ट नहीं करते, यह ब्राउज़र URnetwork के बिना कनेक्ट होगा।",
-    "description": "Browser extension popup, under the Connect button (status Disconnected): the proxy failed three health checks in a row with the kill switch off, so the extension took its proxy setting off, and the browser went back to its own connection (direct, or the proxy its own settings name). Keep URnetwork as is."
-  },
   "extension_proxy_other_extension": {
     "message": "कोई दूसरा एक्सटेंशन इस ब्राउज़र की प्रॉक्सी सेटिंग कंट्रोल कर रहा है, इसलिए URnetwork कनेक्ट नहीं हो सकता। URnetwork का इस्तेमाल करने के लिए उस एक्सटेंशन को बंद करें।",
     "description": "Browser extension popup, under the button while the status line reads Another extension controls the proxy (extension_status_other_extension). Turning the other extension off is done in the browser's extension settings. Keep URnetwork as is."
@@ -158,10 +150,6 @@
   "extension_proxy_policy": {
     "message": "इस ब्राउज़र की प्रॉक्सी सेटिंग पॉलिसी द्वारा प्रबंधित हैं, इसलिए URnetwork कनेक्ट नहीं हो सकता।",
     "description": "Browser extension popup, under the button while the status line reads Proxy managed by policy (extension_status_proxy_policy). Keep URnetwork as is."
-  },
-  "extension_proxy_unreachable_kill_switch": {
-    "message": "प्रॉक्सी जवाब नहीं दे रहा है। जब तक प्रॉक्सी जवाब नहीं देता, किल स्विच ब्राउज़र को ऑफ़लाइन रखता है।",
-    "description": "Browser extension popup, under the Disconnect button while the status line reads Proxy not answering (extension_status_proxy_not_answering): why pages don't load. Translate kill switch as the kill_switch key does."
   },
   "extension_setting_not_saved": {
     "message": "सेटिंग सहेजी नहीं जा सकी, इसलिए वह नहीं बदली। दोबारा कोशिश करें।",
@@ -171,10 +159,6 @@
     "message": "कोई दूसरा एक्सटेंशन प्रॉक्सी को कंट्रोल कर रहा है",
     "description": "Browser extension popup, status line at its foot: another browser extension holds the browser's proxy setting, and the browser gives it priority over URnetwork, so URnetwork is not connected. Short."
   },
-  "extension_status_proxy_not_answering": {
-    "message": "प्रॉक्सी जवाब नहीं दे रहा है",
-    "description": "Browser extension popup, status line at its foot: the kill switch keeps the extension's proxy set although the proxy failed three health checks in a row, so this browser is offline until the proxy answers or the user disconnects. Short."
-  },
   "extension_status_proxy_policy": {
     "message": "प्रॉक्सी पॉलिसी द्वारा प्रबंधित है",
     "description": "Browser extension popup, status line at its foot: the browser's proxy settings are fixed by policy (set by an administrator or an organization), so no extension can set them and URnetwork is not connected. Short; use the word the browser itself uses for its managed settings in the language."
@@ -182,6 +166,10 @@
   "extension_turn_on_alerts": {
     "message": "अलर्ट चालू करें",
     "description": "Browser extension popup: a small button, shown while the browser has not let the extension show notifications, that asks the browser for that permission. With it, the extension shows one browser notification when the account runs out of data; without it, the popup's alert and a ! on the toolbar icon show it. It sits under the settings toggles beside extension_out_of_data_alerts_note, and in the out-of-data alert beside Get Pro and Buy data. Short."
+  },
+  "extension_waiting_for_provider_held": {
+    "message": "जब तक कोई प्रदाता जवाब न दे या आप डिस्कनेक्ट न करें, इस ब्राउज़र में पेज लोड नहीं होंगे।",
+    "description": "Browser extension popup, under the Disconnect button while the status line reads Finding providers… (conn_finding_providers): the browser is connected, the extension's proxy is set, and no provider answers through it. The extension keeps the proxy set, so pages fail rather than load without URnetwork, until a provider answers or the user presses Disconnect. Worded like extension_out_of_data_held."
   },
   "forgot_password": {
     "message": "अपना पासवर्ड भूल गए?",
@@ -218,10 +206,6 @@
   "join_urnetwork": {
     "message": "शामिल हों URnetwork",
     "description": "Join URnetwork title on the Create Network screen"
-  },
-  "kill_switch": {
-    "message": "किल स्विच",
-    "description": "Call to action"
   },
   "launch": {
     "message": "लॉन्च करें",

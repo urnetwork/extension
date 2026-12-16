@@ -76,46 +76,39 @@ describe("the one client's paths", () => {
 		delete (globalThis as { browser?: unknown }).browser;
 	});
 
-	describe("health check and kill switch", () => {
-		it("kill switch off: three failed checks release the setting and the next connect reuses the client", async () => {
+	// Until 2026-12-16, with the kill switch off, three failed checks released
+	// the browser's proxy setting ("fell_back") and the browser went direct.
+	// The owner rule of that day (connect/CODESTYLE.md, "Connected apps hold
+	// traffic until a provider is available") keeps it set, and the extension
+	// has no kill switch since: the checks report "unreachable", and the popup
+	// shows the wait.
+	describe("health check", () => {
+		it("failed checks keep the proxy set, and the next connect reuses the client", async () => {
 			await h.bridge.connectFromPopup(undefined);
 			// tests/setup.ts fails every fetch: the proxy does not answer
-
-			expect(await schedule.check()).toBe("failing");
-			expect(await schedule.check()).toBe("failing");
-			expect(h.chrome.proxyValue()).toMatchObject(fixedProxy(1));
-			const notify = vi.fn();
-			expect(await schedule.check(notify)).toBe("fell_back");
-
-			// released: the browser's own setting is back, not one "direct" of the extension's
-			expect(h.chrome.proxyValue()).toEqual(SYSTEM_PROXY);
-			expect(h.chrome.ownProxyValue()).toBeNull();
-			expect(notify).toHaveBeenCalledWith("health");
-			expect(popupMessages()).toEqual([{ type: "PROXY_HEALTH", outcome: "fell_back" }]);
-			// the client stays saved
-			expect(h.api.removeNetworkClient).not.toHaveBeenCalled();
-			expect(h.chrome.getStored("bridge_session")).toMatchObject({ clientId: clientId(1) });
-
-			// reconnect
-			const outcome = await h.bridge.connectFromPopup(undefined);
-			expect(outcome.ok).toBe(true);
-			expect(provisions()).toBe(1);
-			expect(h.chrome.proxyValue()).toMatchObject(fixedProxy(1));
-			// the connect started the count afresh: one failure is not a fallback yet
-			expect(await schedule.check()).toBe("failing");
-			expect(h.chrome.proxyValue()).toMatchObject(fixedProxy(1));
-		});
-
-		it("kill switch on: failed checks keep the proxy set", async () => {
-			h.chrome.seedStorage({ kill_switch_enabled: true });
-			await h.bridge.connectFromPopup(undefined);
 
 			const outcomes = [];
 			for (let i = 0; i < 5; i++) outcomes.push(await schedule.check());
 
 			expect(outcomes).toEqual(["failing", "failing", "unreachable", "unreachable", "unreachable"]);
 			expect(h.chrome.proxyValue()).toMatchObject(fixedProxy(1));
+			expect(h.chrome.proxySettingsClearCalls).toHaveLength(0);
 			expect(popupMessages()).toContainEqual({ type: "PROXY_HEALTH", outcome: "unreachable" });
+			expect(popupMessages()).not.toContainEqual(expect.objectContaining({ outcome: "fell_back" }));
+			// the client stays saved, marked for the next connect's question
+			expect(h.api.removeNetworkClient).not.toHaveBeenCalled();
+			expect(h.chrome.getStored("bridge_session")).toMatchObject({ clientId: clientId(1) });
+			expect(h.chrome.getStored("proxy_failed_client_id")).toBe(clientId(1));
+
+			// a connect again: the server still has the client, so it is reused
+			h.api.activeProxyClientIds.mockImplementation(async () => new Set([clientId(1)]));
+			const outcome = await h.bridge.connectFromPopup(undefined);
+			expect(outcome.ok).toBe(true);
+			expect(provisions()).toBe(1);
+			expect(h.chrome.proxyValue()).toMatchObject(fixedProxy(1));
+			// the connect started the count afresh
+			expect(await schedule.check()).toBe("failing");
+			expect(h.chrome.getStored("proxy_health_report")).toBeUndefined();
 		});
 
 		it("a passing check starts the count afresh", async () => {
@@ -257,13 +250,19 @@ describe("the one client's paths", () => {
 
 		expect(listeners).toHaveLength(1);
 		const proxy = { type: "https", host: "SIGNED1.proxy.example.ur", port: 8443, failoverTimeout: 5 };
-		// the kill switch is off by default: a request may fail over to direct
-		expect(listeners[0]({ url: "https://example.com/" })).toEqual([proxy, { type: "direct" }]);
+		// no request fails over to direct, nor to the browser's own proxy
+		// (until 2026-12-16 one did with the kill switch off)
+		expect(listeners[0]({ url: "https://example.com/" })).toEqual([proxy, null]);
 
+		// disconnected, the listener stays registered (so it stays persistent,
+		// utils/proxy-manager.ts registerFirefoxListener) and answers undefined:
+		// the browser's own settings
 		await h.bridge.disconnectFromPopup();
-		expect(listeners).toHaveLength(0);
+		expect(listeners).toHaveLength(1);
+		expect(listeners[0]({ url: "https://example.com/" })).toBeUndefined();
 		await h.bridge.connectFromPopup(undefined);
 		expect(listeners).toHaveLength(1);
+		expect(listeners[0]({ url: "https://example.com/" })).toEqual([proxy, null]);
 		expect(provisions()).toBe(1);
 		expect(h.chrome.proxySettingsSetCalls).toHaveLength(0);
 	});

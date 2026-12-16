@@ -21,6 +21,13 @@
 // - another extension or policy holding the proxy setting shows as such (B2);
 // - out of data shows the out-of-data alert, kept after a Disconnect (A);
 // - its messages come from the extension's locale catalogs (B6).
+//
+// Owner rule 2026-12-16 (connect/CODESTYLE.md, "Connected apps hold traffic
+// until a provider is available"): the checks never take the proxy off, and
+// the extension has no kill switch since; a location change that fails after the install gave
+// its client back keeps the proxy set too. The popup shows a proxy that does
+// not answer as waiting for a provider (it was "degraded", or Disconnected
+// with "fell_back" when the kill switch was off).
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createBridgeHarness, makeJwt, NETWORK_ID, type BridgeHarness } from "./bridge/harness";
 import { message } from "./chrome-mock";
@@ -40,8 +47,6 @@ const LIMIT_MESSAGE =
 	"Your plan's limit of 5 active proxies is reached. Remove a proxy to create another, or upgrade to UR Pro for more.";
 // the English the popup shows, quoted in ur.io's browser tour
 const CONNECT_FAILED = "Failed to connect. Check your account.";
-const FELL_BACK =
-	"The proxy stopped answering, so the extension turned it off. This browser connects without URnetwork until you connect again.";
 
 function clientId(n: number): string {
 	return `00000000-0000-4000-8000-${n.toString(16).padStart(12, "0")}`;
@@ -280,8 +285,7 @@ describe("popup connection manager", () => {
 			expect(result).toBe("kept");
 		});
 
-		it("during an outage the kill switch holds: still degraded", async () => {
-			h.chrome.seedStorage({ kill_switch_enabled: true });
+		it("during an outage the proxy holds: still waiting", async () => {
 			const popup = popupManager();
 			await popup.manager.connect(location1);
 			const health = await import("../src/utils/proxy-health");
@@ -294,12 +298,16 @@ describe("popup connection manager", () => {
 
 			const result = await popup.manager.connect(location2);
 
-			expect(popup.manager.getStatus()).toBe("degraded");
+			expect(popup.manager.getStatus()).toBe("waiting");
 			expect(popup.errors.at(-1)).toBe("No providers are available at that location.");
 			expect(result).toBe("kept");
 		});
 
-		it("at the plan's limit the proxy came off: Disconnected with the reason, as before", async () => {
+		// Until 2026-12-16 the proxy came off here with the kill switch off, and
+		// the popup said Disconnected. The install gave its client back for the
+		// replacement, so the proxy left set carries nothing: waiting, with the
+		// reason, until a connect succeeds or the user disconnects.
+		it("at the plan's limit after the install gave its client back: waiting, the proxy kept, with the reason", async () => {
 			const popup = popupManager();
 			await popup.manager.connect(location1);
 			h.api.authNetworkClient.mockImplementation(async () => ({
@@ -309,9 +317,17 @@ describe("popup connection manager", () => {
 
 			const result = await popup.manager.connect(location2);
 
-			expect(popup.manager.getStatus()).toBe("error");
+			expect(popup.manager.getStatus()).toBe("waiting");
 			expect(popup.errors.at(-1)).toBe(LIMIT_MESSAGE);
-			expect(result).toBe("failed");
+			expect(result).toBe("kept");
+			expect(h.chrome.proxyValue()).toMatchObject({
+				mode: "fixed_servers",
+				rules: { singleProxy: { host: "SIGNED1.proxy.example.ur" } },
+			});
+
+			// the user's Disconnect is what takes it off
+			await popup.manager.disconnect();
+			expect(h.chrome.ownProxyValue()).toBeNull();
 		});
 	});
 
@@ -320,13 +336,15 @@ describe("popup connection manager", () => {
 		await popup.manager.connect(location1);
 
 		deliver({ type: "PROXY_HEALTH", outcome: "unreachable" });
-		expect(popup.manager.getStatus()).toBe("degraded");
+		expect(popup.manager.getStatus()).toBe("waiting");
 		deliver({ type: "PROXY_HEALTH", outcome: "healthy" });
 		expect(popup.manager.getStatus()).toBe("connected");
 		expect(popup.errors.at(-1)).toBeNull();
-		deliver({ type: "PROXY_HEALTH", outcome: "fell_back" });
-		expect(popup.manager.getStatus()).toBe("error");
-		expect(popup.errors.at(-1)).toBe(FELL_BACK);
+		deliver({ type: "PROXY_HEALTH", outcome: "unanswered" });
+		expect(popup.manager.getStatus()).toBe("waiting");
+		// a failure below the threshold changes nothing the popup shows
+		deliver({ type: "PROXY_HEALTH", outcome: "failing" });
+		expect(popup.manager.getStatus()).toBe("waiting");
 	});
 
 	describe("a popup that opens shows what the health check last reported", () => {
@@ -342,8 +360,9 @@ describe("popup connection manager", () => {
 			for (let i = 0; i < n; i++) await schedule.check();
 		}
 
-		it("during an outage the kill switch holds: why, not Connected", async () => {
-			h.chrome.seedStorage({ kill_switch_enabled: true });
+		// until 2026-12-16 the kill switch off took the proxy off at the third
+		// failure, and the reopened popup said Disconnected with why
+		it("during an outage the proxy holds: waiting, not Connected", async () => {
 			await popupManager().manager.connect(location1);
 			await failChecks(3);
 			expect(h.chrome.proxyValue()).toMatchObject({ mode: "fixed_servers" });
@@ -351,23 +370,21 @@ describe("popup connection manager", () => {
 			// the popup closes, and opens again over the proxy that is still set
 			const reopened = await reopen();
 
-			expect(reopened.manager.getStatus()).toBe("degraded");
+			expect(reopened.manager.getStatus()).toBe("waiting");
+			expect(reopened.errors).toEqual([]);
 			expect(reopened.sent).toEqual([]);
 		});
 
-		it("after the checks took the proxy off: why", async () => {
-			await popupManager().manager.connect(location1);
-			await failChecks(3);
-			expect(h.chrome.ownProxyValue()).toBeNull();
+		it("an older version's report that it took the proxy off reads as Disconnected", async () => {
+			h.chrome.seedStorage({ proxy_health_report: "fell_back" });
 
 			const reopened = await reopen();
 
-			expect(reopened.manager.getStatus()).toBe("error");
-			expect(reopened.errors.at(-1)).toBe(FELL_BACK);
+			expect(reopened.manager.getStatus()).toBe("idle");
+			expect(reopened.errors).toEqual([]);
 		});
 
 		it("before the third failure, as an open popup: Connected", async () => {
-			h.chrome.seedStorage({ kill_switch_enabled: true });
 			await popupManager().manager.connect(location1);
 			await failChecks(2);
 
@@ -377,7 +394,6 @@ describe("popup connection manager", () => {
 		});
 
 		it("a passing check, a connect or a disconnect ends the report", async () => {
-			h.chrome.seedStorage({ kill_switch_enabled: true });
 			const popup = popupManager();
 			await popup.manager.connect(location1);
 			const schedule = minuteSchedule(health);
@@ -405,7 +421,6 @@ describe("popup connection manager", () => {
 		});
 
 		it("a report that arrives while the popup reads the kept one is newer, and wins", async () => {
-			h.chrome.seedStorage({ kill_switch_enabled: true });
 			await popupManager().manager.connect(location1);
 			await failChecks(3);
 
@@ -559,13 +574,6 @@ describe("popup connection manager", () => {
 	it("its messages are in the browser's language", async () => {
 		h.chrome.setLocale("de");
 		await popupManager().manager.connect(location1);
-		const health = await import("../src/utils/proxy-health");
-		const schedule = minuteSchedule(health);
-		for (let i = 0; i < 3; i++) await schedule.check();
-
-		const reopened = await reopen();
-		expect(reopened.errors.at(-1)).toBe(message("extension_proxy_fell_back", "de"));
-		expect(reopened.errors.at(-1)).not.toBe(FELL_BACK);
 
 		// a connect elsewhere that the server refuses with no reason
 		h.api.authNetworkClient.mockImplementationOnce(async () => ({

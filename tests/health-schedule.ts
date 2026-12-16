@@ -11,7 +11,7 @@ export type MinuteSchedule = {
 	now: () => number;
 	advance: (ms: number) => void;
 	// the next check of the schedule, a minute after the last
-	check: (notify?: (reason: string) => void) => Promise<HealthModule.ProxyHealthOutcome>;
+	check: () => Promise<HealthModule.ProxyHealthOutcome>;
 };
 
 export function minuteSchedule(health: typeof HealthModule, start = SCHEDULE_START): MinuteSchedule {
@@ -22,9 +22,9 @@ export function minuteSchedule(health: typeof HealthModule, start = SCHEDULE_STA
 		advance: (ms) => {
 			t += ms;
 		},
-		check: (notify) => {
+		check: () => {
 			t += 60_000;
-			return health.performHealthCheck(notify, health.defaultProxyHealthSettings(), now);
+			return health.performHealthCheck(health.defaultProxyHealthSettings(), now);
 		},
 	};
 }

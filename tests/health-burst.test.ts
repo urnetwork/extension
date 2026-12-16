@@ -9,6 +9,13 @@
 // at most once every failureSpacingMs, and a proxy error right after a counted
 // failure starts no check.
 //
+// Since the owner rule of 2026-12-16 (connect/CODESTYLE.md, "Connected apps
+// hold traffic until a provider is available") no run of failures takes the
+// proxy off, kill switch on or off: three failures in a row report the proxy
+// "unreachable" (the popup's wait for a provider) where they used to take it
+// off ("fell_back"). The timing these tests pin is now when the popup says the
+// browser is waiting.
+//
 // The real background entry point is loaded on the chrome mock, so the proxy
 // errors arrive the way the browser delivers them (chrome.proxy.onProxyError).
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -109,7 +116,7 @@ describe("a burst of proxy errors", () => {
 
 		expect(probes).toBe(1);
 		expect(mock.getStored("proxy_health_failures")).toBe(1);
-		// the kill switch is off: three failures would have taken the proxy off
+		// counted once: three failures would have reported the proxy unreachable
 		expect(mock.proxyValue()).toEqual(OUR_PROXY);
 		expect(mock.getStored("proxy_health_report")).toBeUndefined();
 	});
@@ -145,7 +152,7 @@ describe("requestHealthCheck", () => {
 		const schedule = minuteSchedule(health);
 		const settings = health.defaultProxyHealthSettings();
 		const request = (trigger: "scheduled" | "proxy_error") =>
-			health.requestHealthCheck(trigger, () => {}, settings, schedule.now);
+			health.requestHealthCheck(trigger, settings, schedule.now);
 
 		expect(await request("proxy_error")).toBe("failing");
 		// the rest of the burst, over the next 40 seconds
@@ -159,10 +166,10 @@ describe("requestHealthCheck", () => {
 		schedule.advance(20_000);
 		expect(await request("scheduled")).toBe("failing");
 		schedule.advance(60_000);
-		const notify = vi.fn();
-		expect(await health.requestHealthCheck("scheduled", notify, settings, schedule.now)).toBe("fell_back");
-		expect(notify).toHaveBeenCalledWith("health");
+		expect(await health.requestHealthCheck("scheduled", settings, schedule.now)).toBe("unreachable");
 		expect(probes).toBe(3);
+		// the proxy stays set (until 2026-12-16 the kill switch, off, took it off)
+		expect(mock.proxyValue()).toEqual(OUR_PROXY);
 	});
 
 	it("a scheduled check right after a counted failure probes but does not count again", async () => {
@@ -172,9 +179,9 @@ describe("requestHealthCheck", () => {
 		const schedule = minuteSchedule(health);
 		const settings = health.defaultProxyHealthSettings();
 
-		expect(await health.requestHealthCheck("proxy_error", () => {}, settings, schedule.now)).toBe("failing");
+		expect(await health.requestHealthCheck("proxy_error", settings, schedule.now)).toBe("failing");
 		schedule.advance(10_000);
-		expect(await health.requestHealthCheck("scheduled", () => {}, settings, schedule.now)).toBe("failing");
+		expect(await health.requestHealthCheck("scheduled", settings, schedule.now)).toBe("failing");
 		expect(mock.getStored("proxy_health_failures")).toBe(1);
 	});
 
@@ -184,11 +191,11 @@ describe("requestHealthCheck", () => {
 		});
 		const schedule = minuteSchedule(health);
 		const settings = health.defaultProxyHealthSettings();
-		expect(await health.requestHealthCheck("proxy_error", () => {}, settings, schedule.now)).toBe("failing");
+		expect(await health.requestHealthCheck("proxy_error", settings, schedule.now)).toBe("failing");
 
 		vi.stubGlobal("fetch", async () => ({ ok: true }));
 		schedule.advance(60_000);
-		expect(await health.requestHealthCheck("scheduled", () => {}, settings, schedule.now)).toBe("healthy");
+		expect(await health.requestHealthCheck("scheduled", settings, schedule.now)).toBe("healthy");
 		expect(mock.getStored("proxy_health_failed_at")).toBeUndefined();
 
 		// the next proxy error checks at once again
@@ -196,12 +203,13 @@ describe("requestHealthCheck", () => {
 			throw new Error("unreachable");
 		});
 		schedule.advance(1_000);
-		expect(await health.requestHealthCheck("proxy_error", () => {}, settings, schedule.now)).toBe("failing");
+		expect(await health.requestHealthCheck("proxy_error", settings, schedule.now)).toBe("failing");
 	});
 
 	// No check runs while the computer sleeps or the browser is closed. Two
 	// failures before that and one right after, as the network came back up, took
-	// the proxy off: the browser went direct hours after it last failed.
+	// the proxy off: the browser went direct hours after it last failed. (Now
+	// they would only report it unreachable early; the proxy stays set.)
 	it("failures from before the computer slept are not in a row with the next", async () => {
 		vi.stubGlobal("fetch", async () => {
 			throw new Error("unreachable");
@@ -212,15 +220,15 @@ describe("requestHealthCheck", () => {
 		expect(mock.getStored("proxy_health_failures")).toBe(2);
 
 		schedule.advance(8 * 60 * 60 * 1000);
-		const notify = vi.fn();
-		expect(await schedule.check(notify)).toBe("failing");
+		expect(await schedule.check()).toBe("failing");
 		expect(mock.getStored("proxy_health_failures")).toBe(1);
 		expect(mock.proxyValue()).toEqual(OUR_PROXY);
-		expect(notify).not.toHaveBeenCalled();
+		expect(mock.getStored("proxy_health_report")).toBeUndefined();
 
 		// an outage that goes on takes its three checks from here
-		expect(await schedule.check(notify)).toBe("failing");
-		expect(await schedule.check(notify)).toBe("fell_back");
+		expect(await schedule.check()).toBe("failing");
+		expect(await schedule.check()).toBe("unreachable");
+		expect(mock.proxyValue()).toEqual(OUR_PROXY);
 	});
 
 	it("a late alarm does not break a run of failures", async () => {
@@ -233,7 +241,7 @@ describe("requestHealthCheck", () => {
 		schedule.advance(60_000);
 		expect(await schedule.check()).toBe("failing");
 		schedule.advance(60_000);
-		expect(await schedule.check()).toBe("fell_back");
+		expect(await schedule.check()).toBe("unreachable");
 	});
 
 	// The count and the proxy errors' spacing were held until the clock had caught
@@ -245,10 +253,10 @@ describe("requestHealthCheck", () => {
 		const schedule = minuteSchedule(health);
 		expect(await schedule.check()).toBe("failing");
 		schedule.advance(-60 * 60 * 1000);
-		expect(await health.requestHealthCheck("proxy_error", () => {}, health.defaultProxyHealthSettings(), schedule.now)).toBe(
+		expect(await health.requestHealthCheck("proxy_error", health.defaultProxyHealthSettings(), schedule.now)).toBe(
 			"failing",
 		);
 		expect(mock.getStored("proxy_health_failures")).toBe(2);
-		expect(await schedule.check()).toBe("fell_back");
+		expect(await schedule.check()).toBe("unreachable");
 	});
 });

@@ -4,10 +4,14 @@
 // not carry traffic yet, and nothing had checked. Now the background answers
 // once the first health check after the connect ends
 // (utils/proxy-health.ts checkAfterConnect), and the popup shows Connecting
-// until then: Connected once a probe passed; Degraded when none passed in
-// connectCheckTimeoutMs (a failed run like any, so the kill switch's decision
-// comes after the usual three); the out-of-data alert when the account has no
-// data left. A popup that opens during the check waits for the same end.
+// until then: Connected once a probe passed; waiting for a provider when none
+// passed in connectCheckTimeoutMs (a failed run like any, so the report
+// "unreachable" comes after the usual three); the out-of-data alert when the
+// account has no data left. A popup that opens during the check waits for the
+// same end. Until 2026-12-16 this state was "degraded", and with the kill
+// switch off the third failure took the proxy off; since the owner rule of
+// that day (connect/CODESTYLE.md, "Connected apps hold traffic until a
+// provider is available") the proxy stays set, kill switch on or off.
 //
 // The check's clock is the test's: its waits move it, so the timeout passes
 // with no real wait, and the minute schedule's checks follow on the same
@@ -19,7 +23,6 @@ import { minuteSchedule } from "./health-schedule";
 import {
 	ConnectionManager,
 	type ConnectionStatus,
-	type DegradedCause,
 	type OutOfBalanceAlert,
 } from "../src/utils/connection-manager";
 import type { ConnectLocation } from "../src/utils/sdk-types";
@@ -74,7 +77,7 @@ describe("the check after a connect", () => {
 		clock.advance(ms);
 	};
 	const check = () =>
-		health.checkAfterConnect(() => {}, health.defaultProxyHealthSettings(), clock.now, sleep);
+		health.checkAfterConnect(health.defaultProxyHealthSettings(), clock.now, sleep);
 	const popupMessages = () =>
 		h.chrome.runtimeMessages.filter((m) => (m as { type?: string }).type === "PROXY_HEALTH");
 
@@ -130,20 +133,12 @@ describe("the check after a connect", () => {
 		expect(popupMessages().at(-1)).toEqual({ type: "PROXY_HEALTH", outcome: "healthy" });
 	});
 
-	it("the kill switch off: two more failed checks take the proxy off, the three of the schedule", async () => {
+	// Until 2026-12-16, with the kill switch off, the third failure took the
+	// proxy off ("fell_back"); the owner rule of that day holds the traffic at
+	// the proxy, and the extension has no kill switch since.
+	it("kept set, and at the third failure the report says unreachable", async () => {
 		countProbes(() => false);
-		await check();
-
-		expect(await clock.check()).toBe("failing");
-		expect(await clock.check()).toBe("fell_back");
-
-		expect(h.chrome.ownProxyValue()).toBeNull();
-		expect(h.chrome.getStored("proxy_health_report")).toBe("fell_back");
-	});
-
-	it("the kill switch on: kept set, and at the third failure the kill switch's report", async () => {
-		h.chrome.seedStorage({ kill_switch_enabled: true });
-		countProbes(() => false);
+		const clearsBefore = h.chrome.proxySettingsClearCalls.length;
 		await check();
 
 		expect(await clock.check()).toBe("failing");
@@ -151,6 +146,8 @@ describe("the check after a connect", () => {
 
 		expect(h.chrome.proxyValue()).toMatchObject({ mode: "fixed_servers" });
 		expect(h.chrome.getStored("proxy_health_report")).toBe("unreachable");
+		// nothing released the browser's proxy setting
+		expect(h.chrome.proxySettingsClearCalls).toHaveLength(clearsBefore);
 	});
 
 	it("out of data: the out-of-data episode, not a failure", async () => {
@@ -200,7 +197,7 @@ describe("the check after a connect", () => {
 	});
 
 	it("a scheduled run that spans a connect counts nothing against the new proxy", async () => {
-		// two failures in, so a third would take the proxy off
+		// two failures in, so a third would report the proxy unreachable
 		countProbes(() => false);
 		expect(await clock.check()).toBe("failing");
 		expect(await clock.check()).toBe("failing");
@@ -239,7 +236,7 @@ describe("the check after a connect", () => {
 
 	it("waits for a check that began before it", async () => {
 		const held = holdProbes();
-		const scheduled = health.requestHealthCheck("scheduled", () => {}, health.defaultProxyHealthSettings(), clock.now);
+		const scheduled = health.requestHealthCheck("scheduled", health.defaultProxyHealthSettings(), clock.now);
 		await vi.waitFor(() => expect(held).toHaveLength(1));
 
 		const outcome = check();
@@ -270,7 +267,7 @@ describe("the check after a connect", () => {
 		const probes = countProbes(() => true);
 		const settings = { ...health.defaultProxyHealthSettings(), connectCheckTimeoutMs: 0 };
 
-		expect(await health.checkAfterConnect(() => {}, settings, clock.now, sleep)).toBe("skipped");
+		expect(await health.checkAfterConnect(settings, clock.now, sleep)).toBe("skipped");
 		expect(probes.count()).toBe(0);
 	});
 });
@@ -297,7 +294,6 @@ describe("the popup holds Connecting until the first check after a connect ends"
 		const statuses: ConnectionStatus[] = [];
 		const errors: Array<string | null> = [];
 		const alerts: Array<OutOfBalanceAlert | null> = [];
-		const causes: Array<DegradedCause | null> = [];
 		const sent: string[] = [];
 		const sleep = async (ms: number) => clock.advance(ms);
 		const checkEnd = async (outcome: Promise<unknown>) => ({
@@ -310,7 +306,6 @@ describe("the popup holds Connecting until the first check after a connect ends"
 				onProxyChange: () => {},
 				onError: (m) => errors.push(m),
 				onOutOfBalance: (a) => alerts.push(a),
-				onDegraded: (c) => causes.push(c),
 			},
 			async (msg) => {
 				sent.push(String(msg.type));
@@ -319,7 +314,7 @@ describe("the popup holds Connecting until the first check after a connect ends"
 						(msg.location ?? undefined) as ConnectLocation | undefined,
 					);
 					if (!outcome.ok) return { success: false, error: outcome.error, code: outcome.code };
-					const check = health.checkAfterConnect(() => {}, health.defaultProxyHealthSettings(), clock.now, sleep);
+					const check = health.checkAfterConnect(health.defaultProxyHealthSettings(), clock.now, sleep);
 					return { success: true, session: outcome.session, ...(await checkEnd(check)) };
 				}
 				if (msg.type === "POPUP_CONNECT_CHECK") {
@@ -332,7 +327,7 @@ describe("the popup holds Connecting until the first check after a connect ends"
 				return undefined;
 			},
 		);
-		return { manager, statuses, errors, alerts, causes, sent };
+		return { manager, statuses, errors, alerts, sent };
 	}
 
 	const reopen = async () => {
@@ -366,25 +361,23 @@ describe("the popup holds Connecting until the first check after a connect ends"
 		expect(popup.statuses).toEqual(["connecting", "connected"]);
 	});
 
-	it("no answer in time: Degraded, unanswered, with the proxy set and no error", async () => {
+	it("no answer in time: waiting for a provider, with the proxy set and no error", async () => {
 		countProbes(() => false);
 		const popup = popupManager();
 
 		expect(await popup.manager.connect(location1)).toBe("connected");
 
-		expect(popup.statuses).toEqual(["connecting", "degraded"]);
-		expect(popup.causes).toEqual(["unanswered"]);
+		expect(popup.statuses).toEqual(["connecting", "waiting"]);
 		expect(popup.errors.at(-1)).toBeNull();
 		expect(h.chrome.proxyValue()).toMatchObject({ mode: "fixed_servers" });
 	});
 
-	it("a popup that opens after it: Degraded; the next passing check: Connected", async () => {
+	it("a popup that opens after it: waiting; the next passing check: Connected", async () => {
 		countProbes(() => false);
 		await popupManager().manager.connect(location1);
 
 		const reopened = await reopen();
-		expect(reopened.manager.getStatus()).toBe("degraded");
-		expect(reopened.causes).toEqual(["unanswered"]);
+		expect(reopened.manager.getStatus()).toBe("waiting");
 		expect(reopened.sent).toEqual([]);
 
 		countProbes(() => true);
@@ -393,7 +386,23 @@ describe("the popup holds Connecting until the first check after a connect ends"
 		forwardSent();
 
 		expect(reopened.manager.getStatus()).toBe("connected");
-		expect(reopened.causes.at(-1)).toBeNull();
+	});
+
+	it("the checks reach unreachable: still waiting, the proxy still set, kill switch off", async () => {
+		countProbes(() => false);
+		const popup = popupManager();
+		await popup.manager.connect(location1);
+		forwardSent();
+
+		expect(await clock.check()).toBe("failing");
+		expect(await clock.check()).toBe("unreachable");
+		forwardSent();
+
+		expect(popup.manager.getStatus()).toBe("waiting");
+		expect(popup.statuses).toEqual(["connecting", "waiting"]);
+		expect(h.chrome.proxyValue()).toMatchObject({ mode: "fixed_servers" });
+		const reopened = await reopen();
+		expect(reopened.manager.getStatus()).toBe("waiting");
 	});
 
 	it("a popup that opens while the check runs shows Connecting, then how it ended", async () => {

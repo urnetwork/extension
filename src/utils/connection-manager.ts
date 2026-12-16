@@ -14,9 +14,15 @@
 // A connect shows Connecting until the first health check after it ends
 // (extension#27): a proxy that is set may not carry traffic yet. The
 // background answers the connect once that check passed (Connected), or found
-// no answer in time (Degraded), or found the account out of data. A popup
-// that opens while the check runs shows Connecting, and waits for the same
-// end (POPUP_CONNECT_CHECK).
+// no answer in time (waiting for a provider), or found the account out of
+// data. A popup that opens while the check runs shows Connecting, and waits
+// for the same end (POPUP_CONNECT_CHECK).
+//
+// While connected, the browser's traffic is held at the proxy
+// (connect/CODESTYLE.md, "Connected apps hold traffic until a provider is
+// available", owner 2026-12-16): a proxy that does not answer is never
+// taken off, and the popup shows that the browser waits for a provider. Only
+// the user's Disconnect takes the proxy off.
 //
 // Not safe for concurrent use: the popup drives one instance at a time.
 import { getMessage } from "./i18n";
@@ -39,13 +45,15 @@ import type { ConnectLocation } from "./sdk-types";
 // - loading: the popup opened and the background has not said yet;
 // - connecting: a connect is in progress, until the first health check after
 //   it ends;
-// - degraded: the proxy is set and does not answer, so the browser is offline
-//   until it answers or a disconnect: the first check after the connect found
-//   no answer in time and the checks go on, or the checks gave up and the
-//   kill switch keeps it set (DegradedCause);
+// - waiting: the proxy is set and does not answer, so the browser's traffic
+//   waits at it until it answers or the user disconnects: the first check after the connect found no answer in time, or the
+//   checks found the proxy unreachable, and the checks go on. The popup says
+//   it is waiting for a provider. Until 2026-12-16 this was "degraded", and a
+//   kill switch that was off took the proxy off after three failed checks
+//   instead;
 // - out_of_balance: the proxy is set and the account has no data left, so the
-//   browser is offline until data is available or a disconnect, whatever the
-//   kill switch says (utils/out-of-balance.ts);
+//   browser is offline until data is available or a disconnect
+//   (utils/out-of-balance.ts);
 // - blocked: another extension holds the browser's proxy setting with
 //   priority, or policy fixes it, so the extension cannot connect.
 export type ConnectionStatus =
@@ -53,7 +61,7 @@ export type ConnectionStatus =
 	| "idle"
 	| "connecting"
 	| "connected"
-	| "degraded"
+	| "waiting"
 	| "out_of_balance"
 	| "blocked"
 	| "error";
@@ -69,22 +77,16 @@ export type OutOfBalanceAlert = { plan: OutOfBalancePlan; held: boolean };
 // Disconnect ends it).
 export type BlockedProxy = { control: ProxyControlRefusal; intent: boolean };
 
-// Why the proxy is Degraded: the first check after a connect found no answer
-// in time, and the checks go on (unanswered); or the checks gave up and the
-// kill switch keeps the proxy set (kill_switch).
-export type DegradedCause = "unanswered" | "kill_switch";
-
 export interface ConnectionManagerCallbacks {
 	onStatusChange: (status: ConnectionStatus) => void;
 	onProxyChange: (config: null) => void;
-	// why a connect failed (the server's reason, or the popup's own message), or
-	// why the checks took the proxy off; null when there is nothing to say. A
-	// failure with the proxy still set (connected, degraded or out of balance)
-	// is a location change that did not happen.
+	// why a connect failed (the server's reason, or the popup's own message);
+	// null when there is nothing to say. A failure with the proxy still set
+	// (connected, waiting or out of balance) is a location change that did not
+	// happen.
 	onError: (message: string | null) => void;
 	onOutOfBalance?: (alert: OutOfBalanceAlert | null) => void;
 	onBlocked?: (blocked: BlockedProxy | null) => void;
-	onDegraded?: (cause: DegradedCause | null) => void;
 }
 
 // what a connect came to: connected; failed with the install's previous proxy
@@ -219,8 +221,8 @@ export class ConnectionManager {
 	// the proxy as GET_VPN_STATE reports it (a boolean: whether the browser is
 	// set to the proxy), null when the background could not say. A proxy that
 	// is set is Connected, unless the health check's last report is that it does
-	// not answer, or that the account is out of balance; a proxy the check took
-	// off shows why; a setting another extension or policy holds shows that. A
+	// not answer (waiting), or that the account is out of balance; a setting
+	// another extension or policy holds shows that. A
 	// popup opened mid-outage waits for no check, but one opened during the
 	// first check after a connect shows Connecting until that check ends.
 	async reattach(view: ProxyView | boolean | null): Promise<void> {
@@ -292,9 +294,9 @@ export class ConnectionManager {
 	}
 
 	// How the first check after a connect ended: Connected when a probe passed;
-	// otherwise the proxy as it stands, with the report the check kept: Degraded
-	// while it does not answer yet, the out-of-data alert, or Connected when it
-	// kept none (no check ran).
+	// otherwise the proxy as it stands, with the report the check kept: waiting
+	// for a provider while it does not answer yet, the out-of-data alert, or
+	// Connected when it kept none (no check ran).
 	private async showCheckEnd(health: unknown, view: ProxyView): Promise<void> {
 		if (health === "healthy") {
 			this.show("connected");
@@ -339,10 +341,8 @@ export class ConnectionManager {
 			return;
 		}
 		if (view?.enabled) {
-			if (held?.report === "unreachable") {
-				this.showDegraded("kill_switch");
-			} else if (held?.report === "unanswered") {
-				this.showDegraded("unanswered");
+			if (held?.report === "unreachable" || held?.report === "unanswered") {
+				this.show("waiting");
 			} else if (held?.report === "out_of_balance") {
 				this.showOutOfBalance(held.plan ?? "free");
 			} else {
@@ -350,11 +350,8 @@ export class ConnectionManager {
 			}
 			return;
 		}
-		if (held?.report === "fell_back") {
-			this.show("error");
-			this.callbacks.onError(getMessage("extension_proxy_fell_back"));
-			return;
-		}
+		// no proxy set: nothing holds the browser's traffic, and no report says
+		// otherwise (the checks never take the proxy off)
 		this.show("idle");
 	}
 
@@ -369,11 +366,6 @@ export class ConnectionManager {
 		this.callbacks.onBlocked?.({ control, intent });
 	}
 
-	private showDegraded(cause: DegradedCause): void {
-		this.show("degraded");
-		this.callbacks.onDegraded?.(cause);
-	}
-
 	// sets the status, and ends the alerts that belong to other statuses
 	private show(status: ConnectionStatus): void {
 		if (status !== "out_of_balance") {
@@ -382,9 +374,6 @@ export class ConnectionManager {
 		}
 		if (status !== "blocked" && this.status === "blocked") {
 			this.callbacks.onBlocked?.(null);
-		}
-		if (status !== "degraded" && this.status === "degraded") {
-			this.callbacks.onDegraded?.(null);
 		}
 		this.setStatus(status);
 	}
@@ -411,19 +400,13 @@ export class ConnectionManager {
 	}
 
 	private showReport(outcome: unknown, plan: OutOfBalancePlan | null): void {
-		if (outcome === "fell_back") {
-			this.show("error");
-			this.callbacks.onError(getMessage("extension_proxy_fell_back"));
-		} else if (outcome === "unreachable") {
-			this.showDegraded("kill_switch");
-			this.callbacks.onError(null);
-		} else if (outcome === "unanswered") {
-			this.showDegraded("unanswered");
+		if (outcome === "unreachable" || outcome === "unanswered") {
+			this.show("waiting");
 			this.callbacks.onError(null);
 		} else if (outcome === "out_of_balance") {
 			this.showOutOfBalance(plan ?? "free");
 			this.callbacks.onError(null);
-		} else if (outcome === "healthy" && (this.status === "degraded" || this.status === "out_of_balance")) {
+		} else if (outcome === "healthy" && (this.status === "waiting" || this.status === "out_of_balance")) {
 			this.show("connected");
 			this.callbacks.onError(null);
 		} else if (outcome === "failing" && this.status === "out_of_balance") {
