@@ -284,9 +284,26 @@ export function formatEndDate(time: number, language: string): string {
 	return new Intl.DateTimeFormat(numberLocale(language), { dateStyle: "medium" }).format(new Date(time));
 }
 
-/** "1.2 GiB left. Free data refreshes in 5h 12m. UR Pro adds 10 TiB a month." */
+/** The banner's body, with its Get Pro line: "1.2 GiB left. Free data refreshes in 5h 12m. UR Pro adds 10 TiB a month." */
 export function lowDataBody(getMessage: GetMessage, alert: LowDataAlert, now: number, language: string): string {
 	return fillPlaceholders(getMessage("data_low_body"), {
+		remaining: formatByteCount(alert.remainingByteCount, language),
+		time: countdownLabel(getMessage, now),
+	});
+}
+
+/**
+ * The notification's body, the balance and the refresh only: "1.2 GiB left.
+ * Free data refreshes in 5h 12m." Get Pro is the banner's, in the popup
+ * (owner decision 12, 2026-12-16).
+ */
+export function lowDataNotificationBody(
+	getMessage: GetMessage,
+	alert: LowDataAlert,
+	now: number,
+	language: string,
+): string {
+	return fillPlaceholders(getMessage("data_low_notification_body"), {
 		remaining: formatByteCount(alert.remainingByteCount, language),
 		time: countdownLabel(getMessage, now),
 	});

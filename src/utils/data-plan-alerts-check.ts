@@ -18,7 +18,7 @@ import {
 	clearNotification,
 	getDataPlanAlertsEnabled,
 	lowDataAlert,
-	lowDataBody,
+	lowDataNotificationBody,
 	proEndingAlert,
 	proEndingTitle,
 	readProEndFrom,
@@ -223,7 +223,7 @@ export async function runDataPlanAlerts(
 					const posted = await postNotification(
 						DATA_LOW_NOTIFICATION_ID,
 						deps.getMessage("data_low_title"),
-						lowDataBody(deps.getMessage, low, now, deps.language()),
+						lowDataNotificationBody(deps.getMessage, low, now, deps.language()),
 					);
 					if (posted) {
 						await chrome.storage.local.set({ [STORAGE_KEY_DATA_LOW_NOTIFIED_DAY]: utcDay(now) });

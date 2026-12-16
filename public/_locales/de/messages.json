@@ -69,7 +69,11 @@
   },
   "data_low_body": {
     "message": "Noch {remaining} übrig. Kostenlose Daten werden in {time} erneuert. UR Pro bietet zusätzlich 10 TiB pro Monat.",
-    "description": "Body of the low-data banner (data_low_title) and of its notification. {remaining} is the free data left today, preformatted with its unit (e.g. 1.2 GiB); {time} is the time left until the free data is granted again at 00:00 UTC, as a compact duration (e.g. 5h 12m), as in insufficient_balance_refreshes_in. Keep UR Pro and TiB as they are."
+    "description": "Body of the low-data banner (data_low_title), whose action is Get Pro. The notification has its own body without the Pro line (data_low_notification_body). {remaining} is the free data left today, preformatted with its unit (e.g. 1.2 GiB); {time} is the time left until the free data is granted again at 00:00 UTC, as a compact duration (e.g. 5h 12m), as in insufficient_balance_refreshes_in. Keep UR Pro and TiB as they are."
+  },
+  "data_low_notification_body": {
+    "message": "Noch {remaining} übrig. Kostenlose Daten werden in {time} erneuert.",
+    "description": "Body of the low-data notification only (its title is data_low_title). The banner keeps data_low_body, with its Get Pro line; the notification states only the balance and the refresh time, with no Pro line (owner decision 12, 2026-12-16). {remaining} is the free data left today, preformatted with its unit (e.g. 1.2 GiB); {time} is the time left until the free data is granted again at 00:00 UTC, as a compact duration (e.g. 5h 12m), as in insufficient_balance_refreshes_in. It can show on a lock screen."
   },
   "data_low_title": {
     "message": "Die meisten kostenlosen Daten für heute sind verbraucht",
