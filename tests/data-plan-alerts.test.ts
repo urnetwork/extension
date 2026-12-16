@@ -226,6 +226,14 @@ describe("the decisions", () => {
 		expect(body).toContain("300 MiB");
 		expect(body).toContain("5h 13m");
 		expect(body).not.toMatch(/\{\w+\}/);
+		// the banner keeps its Get Pro line; the notification's own body has none (decision 12)
+		expect(body).toContain("UR Pro");
+		const notification = alerts.lowDataNotificationBody(getMessage, { remainingByteCount: 300 * MIB }, NOW, "en");
+		expect(message("data_low_notification_body")).toContain("{remaining}");
+		expect(notification).toContain("300 MiB");
+		expect(notification).toContain("5h 13m");
+		expect(notification).not.toContain("UR Pro");
+		expect(notification).not.toMatch(/\{\w+\}/);
 
 		// the medium date style, no time (P16)
 		const title = alerts.proEndingTitle(
@@ -357,6 +365,8 @@ describe("the background's check", () => {
 			title: message("data_low_title"),
 		});
 		expect(posted("urnetwork-data-low")[0][1].message).toContain("300 MiB");
+		// the balance and the refresh only: Get Pro is the popup banner's (owner decision 12)
+		expect(posted("urnetwork-data-low")[0][1].message).not.toContain("UR Pro");
 
 		// the rest of the day: shown, not posted again
 		expect(await check.runDataPlanAlerts(deps(), NOW + 15 * 60_000)).toMatchObject({ lowData: "shown" });
