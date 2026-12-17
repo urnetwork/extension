@@ -18,7 +18,7 @@
 // timeline (tests/health-schedule.ts).
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createBridgeHarness, makeJwt, NETWORK_ID, type BridgeHarness } from "./bridge/harness";
-import { installChromeMock, type ChromeMock } from "./chrome-mock";
+import { installChromeMock, POPUP_SENDER, type ChromeMock } from "./chrome-mock";
 import { minuteSchedule } from "./health-schedule";
 import {
 	ConnectionManager,
@@ -512,7 +512,7 @@ describe("the background answers a popup's connect once its first check ends", (
 		let answered = false;
 		const answer = new Promise<unknown>((resolve) => {
 			for (const responder of mock.onMessageResponders) {
-				responder(message, {}, (response) => {
+				responder(message, POPUP_SENDER, (response) => {
 					answered = true;
 					resolve(response);
 				});

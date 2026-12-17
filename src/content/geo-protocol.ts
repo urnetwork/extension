@@ -23,16 +23,35 @@ export const STORAGE_KEY_GEO_ENABLED = "geo_sync_enabled";
 export const STORAGE_KEY_GEO_POSITION = "geo_sync_position";
 
 /**
- * DOM events used to hand the config from the ISOLATED world to MAIN. MAIN has
- * no `chrome.*` access, so this is the only channel available at
- * document_start. `detail` is always a JSON *string*: object details do not
- * survive the world boundary on Firefox without cloneInto().
+ * DOM events that hand the config from the ISOLATED world to MAIN. MAIN has no
+ * `chrome.*` access, so the DOM is the only thing the two worlds share.
  *
- * The page shares the DOM and can therefore observe — and forge — these
- * events. See geo-main.ts (token pinning) for what that costs.
+ * The page shares the document too: anything dispatched on `document` or
+ * `window` once page scripts run is the page's to read and forge. So the config
+ * never goes there. It goes over a private channel instead: a detached element
+ * the ISOLATED script creates and never inserts, which no page script can reach.
+ * The two scripts exchange it while both run at document_start, before any page
+ * script exists:
+ *
+ *   • MAIN listens on `document` for GEO_CHANNEL_EVENT, then dispatches
+ *     GEO_REQUEST_EVENT there (no data) in case the companion ran first;
+ *   • the companion dispatches GEO_CHANNEL_EVENT on `document` (a MouseEvent
+ *     whose relatedTarget is the detached element; no data) once at its start,
+ *     and once more for the first GEO_REQUEST_EVENT;
+ *   • MAIN keeps the first element offered, stops listening on `document`, and
+ *     dispatches GEO_CHANNEL_ACK_EVENT on the element;
+ *   • on the ack the companion stops answering requests and from then on
+ *     dispatches GEO_CONFIG_EVENT on the element alone.
+ *
+ * A page script that later dispatches GEO_REQUEST_EVENT gets no offer, and
+ * nothing dispatched on the element reaches the page. `detail` is always a
+ * JSON *string*: object details do not survive the world boundary on Firefox
+ * without cloneInto().
  */
 export const GEO_CONFIG_EVENT = "urnetwork:geo-config";
 export const GEO_REQUEST_EVENT = "urnetwork:geo-config-request";
+export const GEO_CHANNEL_EVENT = "urnetwork:geo-channel";
+export const GEO_CHANNEL_ACK_EVENT = "urnetwork:geo-channel-ack";
 
 /**
  * A stored position older than this is ignored. Positions are refreshed by the
@@ -78,9 +97,7 @@ export type GeoOverrideConfig =
 	| { active: false }
 	| { active: true; lat: number; lon: number; accuracy: number };
 
-/** Frame carried by GEO_CONFIG_EVENT.detail (JSON-encoded). */
+/** Frame carried by GEO_CONFIG_EVENT.detail (JSON-encoded), on the private channel only. */
 export type GeoConfigFrame = {
-	/** per-realm token, pinned by the MAIN patch on first sight */
-	token: string;
 	config: GeoOverrideConfig;
 };

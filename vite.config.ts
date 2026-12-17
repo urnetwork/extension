@@ -1,13 +1,15 @@
+import fs from "node:fs";
 import path from "node:path";
 import { crx } from "@crxjs/vite-plugin";
 import react from "@vitejs/plugin-react";
 import { build, defineConfig, type Plugin } from "vite";
 import zip from "vite-plugin-zip-pack";
-import manifest from "./manifest.config.js";
+import manifest, { isDevBuild } from "./manifest.config.js";
 import { name, version } from "./package.json";
 import tailwindcss from "@tailwindcss/vite";
 import { viteStaticCopy } from "vite-plugin-static-copy";
 import { SDK_JS, sdkAliases, sdkDedupe } from "./sdk-source";
+import { devOriginsIn } from "./src/utils/origins";
 
 const isFirefox = process.env.BROWSER_TARGET === "firefox";
 const outDir = isFirefox ? "dist-firefox" : "dist";
@@ -92,12 +94,36 @@ function geoContentScripts(): Plugin {
 	});
 }
 
-export default defineConfig({
+// A release build fails when its manifest names a dev origin (localhost, a
+// private address, plain http): the bridge's matches and every other origin
+// list come from utils/origins.ts, which adds local development only to the dev
+// server build (manifest.config.ts isDevBuild). Checked on the manifest as
+// written, crxjs's and this file's transforms included; the failure fails
+// `npm run build`, and with it the release.
+function releaseManifestGuard(): Plugin {
+	return {
+		name: "urnetwork:release-manifest-guard",
+		apply: "build",
+		enforce: "post",
+		writeBundle(options) {
+			const file = path.join(options.dir ?? outDir, "manifest.json");
+			if (!fs.existsSync(file)) throw new Error(`release manifest ${file} was not written`);
+			const found = devOriginsIn(fs.readFileSync(file, "utf8"));
+			if (found.length !== 0) {
+				throw new Error(`release manifest ${file} names dev origins: ${found.join(", ")}`);
+			}
+		},
+	};
+}
+
+export default defineConfig(({ command }) => ({
 	define: {
 		__EXTENSION_VERSION__: JSON.stringify(version),
 		// which build this is: the extension reports it as its distribution
 		// (src/utils/client-info.ts)
 		__EXTENSION_BROWSER_TARGET__: JSON.stringify(isFirefox ? "firefox" : "chrome"),
+		// the dev server build only, never a release (utils/dev-build.ts)
+		__EXTENSION_DEV_BUILD__: JSON.stringify(isDevBuild({ command })),
 	},
 	build: {
 		outDir,
@@ -132,6 +158,7 @@ export default defineConfig({
 			],
 		}),
 		geoContentScripts(),
+		releaseManifestGuard(),
 		zip({
 			inDir: outDir,
 			outDir: "release",
@@ -149,4 +176,4 @@ export default defineConfig({
 			origin: [/chrome-extension:\/\//],
 		},
 	},
-});
+}));

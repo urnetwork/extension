@@ -272,7 +272,7 @@ describe("extension device-rpc bridge", () => {
 		const chromeMock = installChromeMock();
 		initDeviceRpcBridge();
 		const rejected = fakePort("https://evil.example/");
-		const accepted = fakePort("https://app.ur.io/");
+		const accepted = fakePort("https://ur.io/app");
 		for (const listener of chromeMock.onConnectListeners) {
 			listener(rejected.port);
 			listener(accepted.port);

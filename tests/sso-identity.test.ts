@@ -4,7 +4,7 @@
 // tabs namespace: START_SSO launches the identity flow, the redirect URL's code
 // is redeemed with signInWithCode, and the popup is answered.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { installChromeMock, type ChromeMock } from "./chrome-mock";
+import { installChromeMock, POPUP_SENDER, type ChromeMock } from "./chrome-mock";
 
 vi.mock("@crxjs/vite-plugin", () => ({ defineManifest: (manifest: unknown) => manifest }));
 
@@ -38,7 +38,7 @@ describe("SSO via chrome.identity", () => {
 		return new Promise((resolve) => {
 			let async = false;
 			for (const responder of mock.onMessageResponders) {
-				if (responder({ type: "START_SSO" }, {}, resolve) === true) async = true;
+				if (responder({ type: "START_SSO" }, POPUP_SENDER, resolve) === true) async = true;
 			}
 			expect(async).toBe(true);
 		});

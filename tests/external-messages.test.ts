@@ -11,6 +11,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { installChromeMock, type ChromeMock } from "./chrome-mock";
 import { makeJwt, NETWORK_ID } from "./bridge/harness";
+import { manifestFor } from "./manifest-for";
 
 // the plugin's defineManifest returns the manifest it is given
 vi.mock("@crxjs/vite-plugin", () => ({ defineManifest: (manifest: unknown) => manifest }));
@@ -67,10 +68,11 @@ describe("an external SET_JWT", () => {
 
 	for (const target of ["chrome", "firefox"] as const) {
 		it(`${target}: the manifest lets no web page message the background`, async () => {
-			vi.resetModules();
-			vi.stubEnv("BROWSER_TARGET", target === "firefox" ? "firefox" : "");
-			const { default: manifest } = await import("../manifest.config");
-			expect(manifest).not.toHaveProperty("externally_connectable");
+			for (const command of ["build", "serve"] as const) {
+				const manifest = await manifestFor(target, command);
+				expect(manifest.manifest_version, command).toBe(3);
+				expect(manifest, command).not.toHaveProperty("externally_connectable");
+			}
 		});
 	}
 });

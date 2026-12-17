@@ -1,6 +1,8 @@
 // App content-channel bridge (page side).
 //
-// Injected on ur.io / manager.bringyour.com. Relays window.postMessage requests from
+// Injected on ur.io (a dev build also on local ur.io development,
+// utils/origins.ts), and mounted only there: on any other page it does nothing,
+// not even the mount marker. Relays window.postMessage requests from
 // the page to the background bridge service over a long-lived Port, relays
 // responses and events back, and announces itself so the page can detect that
 // the channel is mounted. This is the only page↔extension channel that works
@@ -16,6 +18,8 @@ import {
 	type DeviceRpcPageFrame,
 	type PageRequestFrame,
 } from "./protocol";
+import { isAppOrigin } from "../utils/origins";
+import { DEV_BUILD } from "../utils/dev-build";
 
 const RECONNECT_MIN_MS = 500;
 const RECONNECT_MAX_MS = 10_000;
@@ -151,10 +155,11 @@ function connectDevicePort(): chrome.runtime.Port | null {
 	return connectedPort;
 }
 
-window.addEventListener("message", (event: MessageEvent) => {
-	// only same-window, same-origin page messages
+function onPageMessage(event: MessageEvent): void {
+	// only same-window, same-origin page messages, on a page the bridge serves
 	if (event.source !== window) return;
 	if (event.origin !== window.location.origin) return;
+	if (!isAppOrigin(event.origin, DEV_BUILD)) return;
 	const data = event.data as (PageRequestFrame & DeviceRpcPageFrame) | null;
 	if (data?.dir === "device-rpc") {
 		const frame = sanitizeDeviceFrame(data);
@@ -199,13 +204,20 @@ window.addEventListener("message", (event: MessageEvent) => {
 		pending.delete(id);
 		post({ dir: "res", id, ok: false, error: "disconnected", code: "disconnected" });
 	}
-});
-
-// mount marker (usable before any messaging) + initial hello
-try {
-	document.documentElement.dataset.urnetworkExtension = extensionVersion();
-} catch {
-	// documentElement not ready — hello still announces
 }
-connectPort();
-announce();
+
+// The manifest injects this script on app origins only; the check here keeps it
+// inert anywhere else all the same (a page the manifest's matches let through,
+// a frame navigated away), so no other page sees the marker or the hello.
+if (isAppOrigin(window.location.origin, DEV_BUILD)) {
+	window.addEventListener("message", onPageMessage);
+
+	// mount marker (usable before any messaging) + initial hello
+	try {
+		document.documentElement.dataset.urnetworkExtension = extensionVersion();
+	} catch {
+		// documentElement not ready — hello still announces
+	}
+	connectPort();
+	announce();
+}

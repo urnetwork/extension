@@ -1,10 +1,17 @@
 // Geolocation override — MAIN world.
 //
 // Runs in the page's own realm at document_start, in every frame, before any
-// page script. It replaces Geolocation.prototype's three methods (and
-// Permissions.prototype.query for `{name:"geolocation"}`) so that pages are
-// told the location of the oldest connected provider instead of the browser's
-// real fix. See PROVIDERLOCATIONS.md, decision D-EXTOVERRIDE.
+// page script. It replaces Geolocation.prototype's three methods so that pages
+// are told the location of the oldest connected provider instead of the
+// browser's real fix. See PROVIDERLOCATIONS.md, decision D-EXTOVERRIDE.
+//
+// The override changes which position a page is told, never whether it is told
+// one: the browser's own geolocation permission for the page's origin still
+// decides that (whenPermitted). An origin with the permission granted is told
+// the provider's position; for any other the native method runs first, so the
+// browser asks the user (or refuses) exactly as it would without the extension,
+// and the real fix it returns is dropped. Permissions.query is not touched, so
+// the page reads the real permission state.
 //
 // Constraints this file lives under, all of them load-bearing:
 //   • It executes under the *page's* CSP: no eval, no new Function, no
@@ -16,14 +23,18 @@
 //     before the config arrives are *queued*, then either fabricated or handed
 //     to the native implementation once it does.
 //   • MAIN has no `chrome.*`. The config arrives from geo-config.ts (ISOLATED
-//     world) over a DOM CustomEvent — see geo-protocol.ts.
+//     world) over a private channel, a detached element exchanged before any
+//     page script runs — see geo-protocol.ts. Nothing the page can listen to
+//     carries it.
 //
 // Honest about what this is: a per-page shim, not a browser guarantee. The
 // fabricated GeolocationPosition has own data properties where a genuine one
-// has none, `Function.prototype.toString` on a Proxy drops the function name
-// (V8 renders "function () { [native code] }"), and the page shares the DOM
-// with the config channel. A determined site can detect all of that.
+// has none, and `Function.prototype.toString` on a Proxy drops the function
+// name (V8 renders "function () { [native code] }"). A determined site can
+// detect that.
 import {
+	GEO_CHANNEL_ACK_EVENT,
+	GEO_CHANNEL_EVENT,
 	GEO_CONFIG_EVENT,
 	GEO_REQUEST_EVENT,
 	type GeoConfigFrame,
@@ -44,6 +55,8 @@ type Watch = {
 	repeating: boolean;
 	/** native watch id when the call was delegated (0 = none) */
 	nativeId: number;
+	/** waiting on the permission check (whenPermitted) */
+	waiting: boolean;
 };
 
 // first fabricated fix lands after this delay (a real one is never instant)
@@ -54,6 +67,8 @@ const WATCH_INTERVAL_MS = 10_000;
 // if the ISOLATED companion never answers, stop queueing and pass through
 const CONFIG_TIMEOUT_MS = 1_500;
 
+const ERROR_PERMISSION_DENIED = 1;
+const ERROR_POSITION_UNAVAILABLE = 2;
 const ERROR_TIMEOUT = 3;
 
 function main(): void {
@@ -82,6 +97,13 @@ function main(): void {
 	const nativeWatch = watchDesc.value as Geolocation["watchPosition"];
 	const nativeClear = clearDesc.value as Geolocation["clearWatch"];
 
+	// The permission check's natives, captured before any page script can patch
+	// them: a page that made its own query answer "granted" would otherwise be
+	// told the provider's position without the permission.
+	const reflectApply = Reflect.apply;
+	const promiseThen = Promise.prototype.then;
+	const permissions =
+		typeof navigator !== "undefined" && navigator.permissions ? navigator.permissions : null;
 	const permsProto = typeof Permissions === "function" ? Permissions.prototype : null;
 	const queryDesc = permsProto
 		? Object.getOwnPropertyDescriptor(permsProto, "query")
@@ -90,16 +112,18 @@ function main(): void {
 		typeof queryDesc?.value === "function"
 			? (queryDesc.value as Permissions["query"])
 			: null;
-	const nativeStateGetter =
-		typeof PermissionStatus === "function"
-			? (Object.getOwnPropertyDescriptor(PermissionStatus.prototype, "state")?.get ?? null)
-			: null;
+	const statusProto = typeof PermissionStatus === "function" ? PermissionStatus.prototype : null;
+	const nativeStateGetter = statusProto
+		? (Object.getOwnPropertyDescriptor(statusProto, "state")?.get ?? null)
+		: null;
+	const nativeNameGetter = statusProto
+		? (Object.getOwnPropertyDescriptor(statusProto, "name")?.get ?? null)
+		: null;
 
 	// ── state ────────────────────────────────────────────────────────────────
 	// null until the ISOLATED companion (or the timeout) resolves it
 	let config: GeoOverrideConfig | null = null;
 	let installed = false;
-	let pinnedToken: string | null = null;
 	let nextWatchId = 1;
 	const watches = new Map<number, Watch>();
 	const pending: Array<() => void> = [];
@@ -231,6 +255,78 @@ function main(): void {
 		return Number.isFinite(raw) ? Math.max(0, raw) : null;
 	}
 
+	// ── permission ───────────────────────────────────────────────────────────
+
+	// Whether a status is this origin's geolocation permission, granted. Read
+	// with the captured getters, so a page's patched prototype or a status of
+	// another permission (handed over through a patched then) cannot pass.
+	function grantedStatus(status: unknown): boolean {
+		if (nativeStateGetter === null || nativeNameGetter === null) return false;
+		try {
+			return (
+				reflectApply(nativeNameGetter, status, []) === "geolocation" &&
+				reflectApply(nativeStateGetter, status, []) === "granted"
+			);
+		} catch {
+			return false;
+		}
+	}
+
+	// Calls allowed() once the browser lets this origin have a position, and
+	// refused(error) when it does not. Granted already: allowed() at once.
+	// Otherwise the native getCurrentPosition runs, so the browser asks or
+	// refuses as it would without the extension; its real fix is dropped. A
+	// POSITION_UNAVAILABLE answer comes after the permission passed (the device
+	// just has no fix), so the provider's position is allowed then too.
+	function whenPermitted(
+		geo: Geolocation,
+		options: PositionOptions | undefined,
+		allowed: () => void,
+		refused: (error: GeolocationPositionError) => void,
+	): void {
+		const ask = () => {
+			const timeout = readTimeout(options);
+			const probeOptions: PositionOptions = { enableHighAccuracy: false, maximumAge: Infinity };
+			if (timeout !== null) probeOptions.timeout = timeout;
+			try {
+				reflectApply(nativeGet, geo, [
+					() => allowed(),
+					(error: GeolocationPositionError) => {
+						if (error && error.code === ERROR_POSITION_UNAVAILABLE) {
+							allowed();
+							return;
+						}
+						refused(error ?? makeError(ERROR_PERMISSION_DENIED, "User denied Geolocation"));
+					},
+					probeOptions,
+				]);
+			} catch {
+				refused(makeError(ERROR_PERMISSION_DENIED, "User denied Geolocation"));
+			}
+		};
+		if (permissions === null || nativeQuery === null) {
+			ask();
+			return;
+		}
+		let query: Promise<PermissionStatus>;
+		try {
+			query = reflectApply(nativeQuery, permissions, [{ name: "geolocation" }]) as Promise<PermissionStatus>;
+		} catch {
+			ask();
+			return;
+		}
+		reflectApply(promiseThen, query, [
+			(status: unknown) => {
+				if (grantedStatus(status)) {
+					allowed();
+				} else {
+					ask();
+				}
+			},
+			() => ask(),
+		]);
+	}
+
 	// ── watches ──────────────────────────────────────────────────────────────
 
 	function stopTimer(watch: Watch): void {
@@ -252,6 +348,7 @@ function main(): void {
 
 	function startWatch(watch: Watch): void {
 		if (!watches.has(watch.id)) return; // cleared while the config was pending
+		if (watch.waiting) return;
 		const cfg = activeConfig();
 		if (!cfg) {
 			watch.nativeId = Reflect.apply(nativeWatch, watch.geo, [
@@ -261,6 +358,31 @@ function main(): void {
 			]) as number;
 			return;
 		}
+		watch.waiting = true;
+		whenPermitted(
+			watch.geo,
+			watch.options,
+			() => {
+				watch.waiting = false;
+				if (!watches.has(watch.id)) return;
+				if (activeConfig()) {
+					fabricateWatch(watch);
+					return;
+				}
+				// the override went off while the browser was asked: the native
+				// watch takes it from here
+				startWatch(watch);
+			},
+			(error) => {
+				watch.waiting = false;
+				if (watches.has(watch.id) && watch.failure) watch.failure(error);
+			},
+		);
+	}
+
+	// the fabricated updates of a watch the permission check passed
+	function fabricateWatch(watch: Watch): void {
+		if (!watches.has(watch.id) || watch.timer !== 0) return;
 		watch.timer = setTimeoutNative(() => {
 			watch.timer = 0;
 			emit(watch);
@@ -282,12 +404,7 @@ function main(): void {
 			const failure = typeof args[1] === "function" ? (args[1] as PositionErrorCallback) : null;
 			const options = args[2] as PositionOptions | undefined;
 			const geo = thisArg as Geolocation;
-			run(() => {
-				const cfg = activeConfig();
-				if (!cfg) {
-					Reflect.apply(target, geo, args as never[]);
-					return;
-				}
+			const fabricate = () => {
 				const timeout = readTimeout(options);
 				const delay = fixDelay();
 				if (timeout !== null && timeout < delay) {
@@ -304,6 +421,27 @@ function main(): void {
 					if (!current) return;
 					(success as PositionCallback)(makePosition(current));
 				}, delay);
+			};
+			run(() => {
+				if (!activeConfig()) {
+					Reflect.apply(target, geo, args as never[]);
+					return;
+				}
+				whenPermitted(
+					geo,
+					options,
+					() => {
+						if (!activeConfig()) {
+							// the override went off while the browser was asked
+							Reflect.apply(target, geo, args as never[]);
+							return;
+						}
+						fabricate();
+					},
+					(error) => {
+						if (failure) failure(error);
+					},
+				);
 			});
 			return undefined;
 		},
@@ -326,6 +464,7 @@ function main(): void {
 				timer: 0,
 				repeating: false,
 				nativeId: 0,
+				waiting: false,
 			};
 			watches.set(watch.id, watch);
 			run(() => startWatch(watch));
@@ -349,44 +488,12 @@ function main(): void {
 		},
 	});
 
-	const proxyQuery =
-		nativeQuery === null
-			? null
-			: new Proxy(nativeQuery, {
-					apply(target, thisArg, args: unknown[]) {
-						const result = Reflect.apply(target, thisArg, args as never[]) as Promise<
-							PermissionStatus
-						>;
-						const descriptor = args[0] as { name?: unknown } | undefined;
-						if (!descriptor || descriptor.name !== "geolocation") return result;
-						if (!activeConfig()) return result;
-						// Reporting "prompt" while fabricating positions is a one-line
-						// tell, so the real PermissionStatus is mutated — it stays an
-						// EventTarget and keeps firing its own change events.
-						return result.then((status) => {
-							try {
-								Object.defineProperty(status, "state", {
-									get: nativeLike(nativeStateGetter, () => "granted"),
-									configurable: true,
-									enumerable: true,
-								});
-							} catch {
-								// frozen status object — leave it alone
-							}
-							return status;
-						});
-					},
-				});
-
 	function install(): void {
 		if (installed) return;
 		try {
 			Object.defineProperty(geoProto, "getCurrentPosition", { ...getDesc, value: proxyGet });
 			Object.defineProperty(geoProto, "watchPosition", { ...watchDesc, value: proxyWatch });
 			Object.defineProperty(geoProto, "clearWatch", { ...clearDesc, value: proxyClear });
-			if (permsProto && queryDesc && proxyQuery) {
-				Object.defineProperty(permsProto, "query", { ...queryDesc, value: proxyQuery });
-			}
 		} catch {
 			// a page froze the prototype before us — nothing to do
 			return;
@@ -410,9 +517,6 @@ function main(): void {
 			Object.defineProperty(geoProto, "getCurrentPosition", getDesc as PropertyDescriptor);
 			Object.defineProperty(geoProto, "watchPosition", watchDesc as PropertyDescriptor);
 			Object.defineProperty(geoProto, "clearWatch", clearDesc as PropertyDescriptor);
-			if (permsProto && queryDesc) {
-				Object.defineProperty(permsProto, "query", queryDesc);
-			}
 		} catch {
 			// non-configurable now; the wrappers stay but pass through
 		}
@@ -453,7 +557,7 @@ function main(): void {
 	// descriptors back and the realm is left pristine.
 	install();
 
-	document.addEventListener(GEO_CONFIG_EVENT, (event) => {
+	function onConfig(event: Event): void {
 		const detail = (event as CustomEvent<unknown>).detail;
 		if (typeof detail !== "string") return;
 		let frame: GeoConfigFrame | null;
@@ -462,25 +566,42 @@ function main(): void {
 		} catch {
 			return;
 		}
-		if (!frame || typeof frame.token !== "string" || frame.token === "") return;
-		// The page shares this DOM and can forge events. Pinning the first token
-		// seen stops a site from switching the override off mid-visit to read the
-		// real fix; it does not stop a site that forges one before the companion
-		// answers, which is a known limit of any shared-DOM channel.
-		if (pinnedToken === null) {
-			pinnedToken = frame.token;
-		} else if (pinnedToken !== frame.token) {
-			return;
-		}
+		if (!frame || typeof frame !== "object") return;
 		const next = sanitize(frame.config);
 		if (next !== null) apply(next);
-	});
+	}
 
-	// the companion may already be waiting (world start order is not defined)
+	// The private channel (geo-protocol.ts): the first element the companion
+	// offers, while both scripts start and before any page script runs. Later
+	// offers are not listened for, so a page cannot hand over a channel of its
+	// own, and the config arrives on the element alone.
+	let channel: EventTarget | null = null;
+	function onOffer(event: Event): void {
+		if (channel !== null) return;
+		const offered = (event as MouseEvent).relatedTarget;
+		if (!offered || typeof (offered as EventTarget).addEventListener !== "function") return;
+		channel = offered as EventTarget;
+		document.removeEventListener(GEO_CHANNEL_EVENT, onOffer);
+		try {
+			event.stopImmediatePropagation();
+		} catch {
+			// nothing else is listening this early anyway
+		}
+		channel.addEventListener(GEO_CONFIG_EVENT, onConfig);
+		try {
+			channel.dispatchEvent(new Event(GEO_CHANNEL_ACK_EVENT));
+		} catch {
+			// the companion is gone; the timeout below restores the natives
+		}
+	}
+	document.addEventListener(GEO_CHANNEL_EVENT, onOffer);
+
+	// the companion may already be waiting (world start order is not defined):
+	// ask it to offer the channel again. No data either way.
 	try {
 		document.dispatchEvent(new CustomEvent(GEO_REQUEST_EVENT));
 	} catch {
-		// document not ready — the companion pushes unprompted as well
+		// document not ready — the companion offers unprompted as well
 	}
 
 	// never queue forever: if nothing answers, behave exactly like no extension
