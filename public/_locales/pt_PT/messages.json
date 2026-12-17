@@ -175,6 +175,14 @@
     "message": "As páginas não carregam neste navegador até um fornecedor responder ou até se desligar.",
     "description": "Browser extension popup, under the Disconnect button while the status line reads Finding providers… (conn_finding_providers): the browser is connected, the extension's proxy is set, and no provider answers through it. The extension keeps the proxy set, so pages fail rather than load without URnetwork, until a provider answers or the user presses Disconnect. Worded like extension_out_of_data_held."
   },
+  "extension_webrtc_not_limited": {
+    "message": "A URnetwork não consegue limitar o WebRTC neste navegador, por isso os sites ainda podem ver o seu endereço IP real através do WebRTC.",
+    "description": "Browser extension popup, under the button while connected, when the browser does not let URnetwork limit WebRTC (policy fixes the setting, or the browser has none), so WebRTC can skip URnetwork's proxy and websites can read the user's real IP address. Keep URnetwork and WebRTC as is."
+  },
+  "extension_webrtc_other_extension": {
+    "message": "Outra extensão controla a definição de WebRTC deste navegador, por isso os sites ainda podem ver o seu endereço IP real através do WebRTC. Desative essa extensão para que a URnetwork o possa ocultar.",
+    "description": "Browser extension popup, under the button while connected, when another extension holds the browser's WebRTC setting at a value that lets WebRTC skip URnetwork's proxy, so websites can read the user's real IP address. Turning the other extension off is done in the browser's extension settings. Keep URnetwork and WebRTC as is."
+  },
   "forgot_password": {
     "message": "Esqueceu sua senha?",
     "description": "Forgot your password?"

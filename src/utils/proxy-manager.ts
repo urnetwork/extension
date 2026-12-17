@@ -33,7 +33,14 @@
 // Chromium the setting is the extension's only while the browser says so
 // (levelOfControl): another extension can hold it with priority, and policy can
 // fix it. The extension never applies its proxy over either.
+//
+// The browser's privacy settings follow the proxy (utils/privacy-settings.ts,
+// owner 2026-12-17): held while the extension's proxy is the browser's, so
+// WebRTC goes through the proxy too, and released otherwise. Every enable,
+// disable and restore ends by settling them (settlePrivacy), whatever it came
+// to, so a failed connect or disconnect leaves them matching the proxy.
 import { shouldBypass, chromeBypassList, deviceRpcApiHost } from "./bypass-rules";
+import { holdPrivacySettings, releasePrivacySettings } from "./privacy-settings";
 import {
 	ProxyControlError,
 	controlOf,
@@ -346,6 +353,14 @@ class ProxyManager {
 	 * policy).
 	 */
 	async enable(config: ProxyConfig): Promise<void> {
+		try {
+			await this.enableProxy(config);
+		} finally {
+			await this.settlePrivacy();
+		}
+	}
+
+	private async enableProxy(config: ProxyConfig): Promise<void> {
 		if (isFirefoxProxyApiAvailable()) {
 			this.addFirefoxProxyListener(config);
 			this.state = { enabled: true, mode: "fixed", config };
@@ -408,6 +423,14 @@ class ProxyManager {
 	 * direct), rather than overriding them with "direct".
 	 */
 	async disable(): Promise<void> {
+		try {
+			await this.disableProxy();
+		} finally {
+			await this.settlePrivacy();
+		}
+	}
+
+	private async disableProxy(): Promise<void> {
 		if (isFirefoxProxyApiAvailable()) {
 			// Firefox: the extension sets no proxy setting, so a listener that
 			// answers undefined (the browser's own settings) is the release
@@ -447,9 +470,44 @@ class ProxyManager {
 	 * Restore saved intent without turning an observation/application failure
 	 * into a disconnect. Never applies the saved proxy over another extension's
 	 * (one with priority, or one that yields to this extension) or over policy:
-	 * the saved intent stays for a later start.
+	 * the saved intent stays for a later start. Then settles the privacy
+	 * settings: held for a proxy that is set (an older version's connection
+	 * included, which never held them), released for none (a background that
+	 * stopped before it released them).
 	 */
 	async restoreState(): Promise<void> {
+		try {
+			await this.restoreProxy();
+		} finally {
+			await this.settlePrivacy();
+		}
+	}
+
+	// The privacy settings, to match the proxy as it stands: held while the
+	// extension's proxy is the browser's, released otherwise. A Chromium proxy
+	// setting that could not be read leaves them as they are, so a read that
+	// fails while connected never lets WebRTC go; the next settle decides.
+	// Never throws.
+	private async settlePrivacy(): Promise<void> {
+		let connected: boolean;
+		try {
+			if (isFirefoxProxyApiAvailable()) {
+				connected = this.firefoxConfig !== null;
+			} else {
+				const { reading, value } = await readChromeSetting();
+				// readChromeSetting answers no mode for a read that failed
+				if (reading.mode === undefined) return;
+				connected =
+					reading.control === "ours" && (value?.mode === "fixed_servers" || value?.mode === "pac_script");
+			}
+		} catch (err) {
+			console.error("Failed to read the proxy setting for the privacy settings:", err);
+			return;
+		}
+		await (connected ? holdPrivacySettings() : releasePrivacySettings());
+	}
+
+	private async restoreProxy(): Promise<void> {
 		if (isFirefoxProxyApiAvailable()) {
 			// the answers the top-level listener held go out once the saved
 			// connection is read, whatever it says (registerFirefoxListener)
@@ -470,7 +528,7 @@ class ProxyManager {
 				const stored = result[STORAGE_KEYS.CONFIG] as ProxyConfig | undefined;
 				if (result[STORAGE_KEYS.ENABLED] && stored) {
 					try {
-						await this.enable(stored);
+						await this.enableProxy(stored);
 					} catch {
 						throw new Error("Failed to restore saved Firefox proxy config");
 					}
@@ -508,7 +566,7 @@ class ProxyManager {
 
 		if (intended) {
 			try {
-				await this.enable(result[STORAGE_KEYS.CONFIG] as ProxyConfig);
+				await this.enableProxy(result[STORAGE_KEYS.CONFIG] as ProxyConfig);
 			} catch {
 				throw new Error("Failed to restore saved proxy config");
 			}

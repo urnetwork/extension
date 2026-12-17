@@ -34,6 +34,12 @@ import type { FirefoxGlobal } from "../types/firefox-webext";
 import type { CodeSignInAnswer } from "../utils/code-sign-in";
 import { POPUP_CODE_SIGN_IN } from "../utils/own-sign-in";
 import { isExtensionPageSender } from "../utils/extension-sender";
+import {
+	GET_WEBRTC_PROTECTION,
+	WEBRTC_PROTECTION_CHANGED,
+	onWebRtcSettingChange,
+	readWebRtcProtection,
+} from "../utils/privacy-settings";
 
 const HEALTH_ALARM_NAME = "node-health-check";
 
@@ -82,6 +88,16 @@ if (!isFirefox() && chrome.proxy?.settings?.onChange) {
 			.catch(() => {});
 	});
 }
+
+// Chromium: another extension can take the WebRTC setting, or give it back,
+// while the popup is open; the popup says when sites can see the real IP
+// address through WebRTC (utils/privacy-settings.ts). Firefox has no such
+// event, and its popup reads the setting when it opens.
+onWebRtcSettingChange(() => {
+	readWebRtcProtection()
+		.then((protection) => chrome.runtime.sendMessage({ type: WEBRTC_PROTECTION_CHANGED, protection }))
+		.catch(() => {});
+});
 
 // ── Health check system ───────────────────────────────────────────────────────
 
@@ -360,6 +376,14 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
 	// ur.io opens loses nothing.
 	if (message.type === OUT_OF_DATA_OFFER_MESSAGE) {
 		outOfDataOffer().then(sendResponse);
+		return true;
+	}
+
+	// What WebRTC is held to while connected (utils/privacy-settings.ts): the
+	// popup says when another extension or policy leaves it to the browser's own
+	// route.
+	if (message.type === GET_WEBRTC_PROTECTION) {
+		readWebRtcProtection().then((protection) => sendResponse({ success: true, protection }));
 		return true;
 	}
 

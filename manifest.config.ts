@@ -58,8 +58,14 @@ export function extensionManifest(devBuild: boolean): ManifestOptions {
 			},
 		// An update that adds a required permission with a warning (notifications
 		// has one) is disabled by the browser until the user accepts it, and the
-		// extension's proxy setting goes with it.
-		permissions: ["proxy", "storage", "alarms", "identity"],
+		// extension's proxy setting goes with it. "privacy" is required all the
+		// same (owner, 2026-12-17: "Submit, add WebRTC fix"): while connected the
+		// extension holds WebRTC to the proxy, so sites cannot read the real IP
+		// address through it (utils/privacy-settings.ts). An optional permission
+		// would leave every user who does not grant it exposed. The update asks
+		// once ("Change your privacy-related settings" on Chrome, "Read and
+		// modify privacy settings" on Firefox).
+		permissions: ["proxy", "storage", "alarms", "identity", "privacy"],
 		// The out-of-data notification (utils/out-of-balance.ts): optional, so an
 		// update asks nothing and keeps the extension enabled. Only the popup's Turn
 		// on alerts asks for it, on the user's click (owner, 2026-11-11;
