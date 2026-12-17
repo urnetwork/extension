@@ -1,8 +1,9 @@
 // Origin gating at port-connect time. The bridge accepts a port only when the
-// sender url passes isAllowedOrigin (ur.io / manager.bringyour.com / localhost,
-// exact or subdomain); everything else is disconnected before any message
-// listener is registered — so no verb, including REFRESH_JWT, is reachable
-// from a disallowed origin.
+// sender passes isAllowedSender (utils/origins.ts): exactly https://ur.io in a
+// release build, which the tests hold, with no subdomain, port, plain http or
+// dev origin; everything else is disconnected before any message listener is
+// registered — so no verb, including REFRESH_JWT, is reachable from a
+// disallowed origin.
 import { beforeEach, describe, expect, it } from "vitest";
 import {
 	createBridgeHarness,
@@ -20,9 +21,7 @@ describe("bridge origin gating", () => {
 
 	it.each([
 		"https://ur.io/app",
-		"https://app.ur.io/somewhere",
-		"https://manager.bringyour.com/",
-		"http://localhost:5173/app",
+		"https://ur.io:443/app",
 	])("accepts %s and serves requests", async (url) => {
 		const app = h.connect(url);
 		expect(app.disconnectedByService).toBe(false);
@@ -39,6 +38,13 @@ describe("bridge origin gating", () => {
 		"https://ur.io.evil.example/",
 		"https://notur.io/",
 		"not a url",
+		// no subdomain, other host, port or scheme, and no dev origin
+		"https://app.ur.io/somewhere",
+		"https://manager.bringyour.com/",
+		"http://ur.io/app",
+		"https://ur.io:8443/app",
+		"http://localhost:5173/app",
+		"http://127.0.0.1:5173/app",
 	])("disconnects %s before registering any listener", (url) => {
 		const app = h.connect(url);
 		expect(app.disconnectedByService).toBe(true);

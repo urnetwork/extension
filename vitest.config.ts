@@ -23,6 +23,8 @@ export default defineConfig({
 	define: {
 		__EXTENSION_VERSION__: JSON.stringify(version),
 		__EXTENSION_BROWSER_TARGET__: JSON.stringify("chrome"),
+		// a release build's: the tests hold what ships (utils/dev-build.ts)
+		__EXTENSION_DEV_BUILD__: JSON.stringify(false),
 	},
 	resolve: {
 		alias: [

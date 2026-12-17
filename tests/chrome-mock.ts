@@ -109,6 +109,11 @@ export type ChromeMock = {
 	getStored: (key: string) => unknown;
 };
 
+// the sender of a message from the extension's popup (chrome.runtime.getURL below)
+export const POPUP_SENDER = Object.freeze({
+	url: "chrome-extension://test-extension-id/src/popup/index.html",
+}) as chrome.runtime.MessageSender;
+
 function clone<T>(value: T): T {
 	return value === undefined ? value : structuredClone(value);
 }

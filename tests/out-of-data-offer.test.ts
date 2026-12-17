@@ -6,7 +6,7 @@
 //   surface.", no answer): the regular 14-day trial.
 // The background makes the call (OUT_OF_DATA_OFFER), with the network's jwt.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { installChromeMock, type ChromeMock } from "./chrome-mock";
+import { installChromeMock, POPUP_SENDER, type ChromeMock } from "./chrome-mock";
 import { makeJwt, NETWORK_ID } from "./bridge/harness";
 
 const JWT = makeJwt({ network_id: NETWORK_ID, network_name: "testnet", user_id: "user-1" });
@@ -109,7 +109,7 @@ describe("the background's OUT_OF_DATA_OFFER", () => {
 
 			const answer = await new Promise((resolve) => {
 				const handled = mock.onMessageResponders.some(
-					(responder) => responder({ type: "OUT_OF_DATA_OFFER" }, {}, resolve) === true,
+					(responder) => responder({ type: "OUT_OF_DATA_OFFER" }, POPUP_SENDER, resolve) === true,
 				);
 				expect(handled).toBe(true);
 			});

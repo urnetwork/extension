@@ -143,6 +143,11 @@ npm run dev
 
 Starts the Vite development server with HMR for the popup UI.
 
+Only this dev server build lets the app bridge talk to local ur.io development
+(`http://localhost`, any port). A release build (`npm run build`, `make`)
+serves exactly `https://ur.io`, and fails if a dev origin reaches its manifest
+(`src/utils/origins.ts`).
+
 ---
 
 ## Linting

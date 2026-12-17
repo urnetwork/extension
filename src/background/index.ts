@@ -33,6 +33,7 @@ import { startSsoFlow } from "../utils/sso";
 import type { FirefoxGlobal } from "../types/firefox-webext";
 import type { CodeSignInAnswer } from "../utils/code-sign-in";
 import { POPUP_CODE_SIGN_IN } from "../utils/own-sign-in";
+import { isExtensionPageSender } from "../utils/extension-sender";
 
 const HEALTH_ALARM_NAME = "node-health-check";
 
@@ -213,7 +214,10 @@ async function completeSsoLogin(code: string): Promise<CodeSignInAnswer> {
 }
 
 // ── Internal SSO handler ─────────────────────────────────────────────────────
-chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
+// The popup's only: a content script's message is not answered
+// (utils/extension-sender.ts).
+chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
+	if (!isExtensionPageSender(sender)) return false;
 	if (message.type === "START_SSO") {
 		startSsoFlow()
 			.then(async (result) => {
@@ -260,7 +264,9 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
 
 // ── Internal messages ─────────────────────────────────────────────────────────
 
-chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
+// The popup's only, as the SSO handler above.
+chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
+	if (!isExtensionPageSender(sender)) return false;
 	// The popup's connection (utils/connection-manager.ts): the install's one
 	// client, owned here so a closed popup ends nothing (bridge/background.ts).
 	if (message.type === "POPUP_CONNECT") {

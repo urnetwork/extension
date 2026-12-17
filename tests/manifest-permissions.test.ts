@@ -8,6 +8,7 @@
 // patch script leaves both lists alone), the required permissions are the ones
 // the store releases carry, and notifications is only optional.
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { manifestFor as releaseManifestFor } from "./manifest-for";
 
 // the plugin's defineManifest returns the manifest it is given
 vi.mock("@crxjs/vite-plugin", () => ({ defineManifest: (manifest: unknown) => manifest }));
@@ -19,11 +20,9 @@ const REQUIRED = ["proxy", "storage", "alarms", "identity"];
 
 type Permissions = { permissions?: string[]; optional_permissions?: string[] };
 
+// a release build's (tests/manifest-for.ts)
 async function manifestFor(target: "chrome" | "firefox"): Promise<Permissions> {
-	vi.resetModules();
-	vi.stubEnv("BROWSER_TARGET", target === "firefox" ? "firefox" : "");
-	const { default: manifest } = await import("../manifest.config");
-	return manifest as unknown as Permissions;
+	return (await releaseManifestFor(target)) as Permissions;
 }
 
 describe("the manifest's permissions", () => {

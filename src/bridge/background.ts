@@ -130,7 +130,8 @@ import {
 	clearBridgeSession,
 	type BridgeSessionRecord,
 } from "./session";
-import { isAllowedOrigin } from "../utils/origins";
+import { isAllowedSender } from "../utils/origins";
+import { DEV_BUILD } from "../utils/dev-build";
 import {
 	clearGeoSyncPosition,
 	getGeoSyncEnabled,
@@ -1421,7 +1422,9 @@ function broadcast(event: string, payload: unknown): void {
 export function initBridge(): void {
 	chrome.runtime.onConnect.addListener((port) => {
 		if (port.name !== BRIDGE_PORT_NAME) return;
-		if (!isAllowedOrigin(port.sender?.url)) {
+		// the ur.io app's top frame only (utils/origins.ts): exact origin, no
+		// dev origin in a release build
+		if (!isAllowedSender(port.sender, DEV_BUILD)) {
 			try {
 				port.disconnect();
 			} catch {
@@ -1436,6 +1439,9 @@ export function initBridge(): void {
 		});
 		port.onMessage.addListener((msg: PortRequestFrame) => {
 			if (!msg || msg.id == null || typeof msg.verb !== "string") return;
+			// every verb, SETUP's account change and CONNECT included, is checked
+			// against the sender again
+			if (!isAllowedSender(port.sender, DEV_BUILD)) return;
 			handleVerb(msg.verb, msg.payload as Record<string, unknown> | undefined)
 				.then((data) => {
 					try {

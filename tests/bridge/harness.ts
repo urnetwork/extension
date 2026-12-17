@@ -81,7 +81,7 @@ export type FakePort = {
 
 let nextRequestId = 1;
 
-function createFakePort(url: string | undefined, name: string): FakePort {
+function createFakePort(url: string | undefined, name: string, sender?: chrome.runtime.MessageSender): FakePort {
 	const messageListeners: Array<(msg: unknown) => void> = [];
 	const disconnectListeners: Array<() => void> = [];
 	const events: EventFrame[] = [];
@@ -93,7 +93,7 @@ function createFakePort(url: string | undefined, name: string): FakePort {
 		messageListenerCount: () => messageListeners.length,
 		port: {
 			name,
-			sender: url === undefined ? {} : { url },
+			sender: sender ?? (url === undefined ? {} : { url }),
 			onMessage: {
 				addListener: (listener: (msg: unknown) => void) => {
 					messageListeners.push(listener);
@@ -159,6 +159,8 @@ export type BridgeHarness = {
 	/** attach a page port through the service's real onConnect listener;
 	 * pass url: null for a port whose sender has no url at all */
 	connect: (url?: string | null, name?: string) => FakePort;
+	/** attach a page port whose sender is exactly this (origin, url, frameId) */
+	connectSender: (sender: chrome.runtime.MessageSender, name?: string) => FakePort;
 	/** seed storage + proxy + alarm to look like a live standard session */
 	seedLiveSession: (options?: { jwt?: string }) => Promise<LiveSessionSeed>;
 };
@@ -218,6 +220,13 @@ export async function createBridgeHarness(): Promise<BridgeHarness> {
 		},
 		connect: (url = "https://ur.io/app", name = BRIDGE_PORT_NAME) => {
 			const fake = createFakePort(url ?? undefined, name);
+			for (const listener of chromeMock.onConnectListeners) {
+				listener(fake.port);
+			}
+			return fake;
+		},
+		connectSender: (sender, name = BRIDGE_PORT_NAME) => {
+			const fake = createFakePort(sender.url, name, sender);
 			for (const listener of chromeMock.onConnectListeners) {
 				listener(fake.port);
 			}

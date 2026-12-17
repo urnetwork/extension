@@ -4,7 +4,8 @@
 // exchange opaque, bounded binary frames. It cannot choose a URL or present a
 // proxy credential: both are loaded from the extension's current live session.
 import { proxyManager } from "../utils/proxy-manager";
-import { isAllowedOrigin } from "../utils/origins";
+import { isAllowedSender } from "../utils/origins";
+import { DEV_BUILD } from "../utils/dev-build";
 import { loadBridgeSession, type BridgeSessionRecord } from "./session";
 import {
 	DEVICE_RPC_FRAME_MAX_BYTES,
@@ -373,7 +374,8 @@ export function closeAllDeviceRpcConnections(reason?: string): void {
 export function initDeviceRpcBridge(): void {
 	chrome.runtime.onConnect.addListener((port) => {
 		if (port.name !== DEVICE_RPC_PORT_NAME) return;
-		if (!isAllowedOrigin(port.sender?.url)) {
+		// the ur.io app's top frame only, as the control bridge (utils/origins.ts)
+		if (!isAllowedSender(port.sender, DEV_BUILD)) {
 			try {
 				port.disconnect();
 			} catch {
