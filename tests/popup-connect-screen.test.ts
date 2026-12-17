@@ -42,6 +42,12 @@
 // packs; Pro at its plan's data is offered Buy data. Low data (free) and a
 // Pro ending (non-renewing Pro) show banners, and a "Data and plan alerts"
 // switch decides whether they also notify.
+//
+// Owner, 2026-12-17 ("Submit, add WebRTC fix"): while the extension's proxy
+// is set, WebRTC is held to it (utils/privacy-settings.ts). When another
+// extension or policy keeps the browser's WebRTC setting, or the browser did
+// not take the extension's value, the screen says that sites can still see
+// the real IP address through WebRTC, rather than nothing.
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { createElement, type FC } from "react";
 import { renderToString } from "react-dom/server";
@@ -51,6 +57,7 @@ import type { BlockedProxy, ConnectionStatus, OutOfBalanceAlert } from "../src/u
 import type { AlertsPermission } from "../src/utils/use-alerts-permission";
 import type { DataPlanAlerts } from "../src/utils/data-plan-alerts";
 import type { OutOfDataOffer } from "../src/utils/out-of-data-offer";
+import type { WebRtcProtection } from "../src/utils/privacy-settings";
 
 const LIMIT =
 	"Your plan's limit of 5 active proxies is reached. Remove a proxy to create another, or upgrade to UR Pro for more.";
@@ -111,6 +118,18 @@ vi.mock("@/utils/use-data-plan-alerts", () => ({
 	openBuyDataAfterDisconnect: async () => {},
 }));
 
+// what WebRTC is held to, as the background answers it while connected
+const webRtc: { protection: WebRtcProtection | null; connected: boolean | null } = {
+	protection: null,
+	connected: null,
+};
+vi.mock("@/utils/use-webrtc-protection", () => ({
+	useWebRtcProtection: (connected: boolean) => {
+		webRtc.connected = connected;
+		return connected ? webRtc.protection : null;
+	},
+}));
+
 let ConnectScreen: FC;
 let mock: ChromeMock;
 
@@ -129,6 +148,8 @@ beforeEach(() => {
 	dataPlan.alerts = { lowData: null, proEnding: null };
 	dataPlan.offer = null;
 	dataPlan.setting = null;
+	webRtc.protection = null;
+	webRtc.connected = null;
 });
 
 // the html with the entities react-dom/server escapes text with decoded
@@ -656,6 +677,73 @@ describe("popup connect screen", () => {
 
 			expect(statusLine(html)).toBe("Proxy managed by policy");
 			expect(html).toContain(message("extension_proxy_policy"));
+		});
+	});
+
+	describe("WebRTC while connected", () => {
+		it("another extension keeps the WebRTC setting: says that sites can still see the real IP address, and what to do", () => {
+			connection.status = "connected";
+			webRtc.protection = "other_extension";
+
+			const html = render();
+
+			expect(html).toContain('data-testid="webrtc-not-held"');
+			expect(html).toContain(message("extension_webrtc_other_extension"));
+			expect(html).not.toContain(message("extension_webrtc_not_limited"));
+			expect(statusLine(html)).toBe("Connected");
+		});
+
+		for (const protection of ["policy", "unavailable"] as const) {
+			it(`${protection}: says that the extension can't limit WebRTC in this browser`, () => {
+				connection.status = "connected";
+				webRtc.protection = protection;
+
+				const html = render();
+
+				expect(html).toContain(message("extension_webrtc_not_limited"));
+				expect(html).not.toContain(message("extension_webrtc_other_extension"));
+			});
+		}
+
+		it("held to the proxy, or not read yet: says nothing", () => {
+			connection.status = "connected";
+			for (const protection of ["protected", null] as const) {
+				webRtc.protection = protection;
+				expect(render(), String(protection)).not.toContain('data-testid="webrtc-not-held"');
+			}
+		});
+
+		it("asked while the proxy is set (connected, waiting, out of data), and not otherwise", () => {
+			for (const [status, connected] of [
+				["connected", true],
+				["waiting", true],
+				["out_of_balance", true],
+				["idle", false],
+				["connecting", false],
+				["blocked", false],
+				["error", false],
+				["loading", false],
+			] as const) {
+				connection.status = status;
+				connection.outOfBalance = status === "out_of_balance" ? { plan: "free", held: true } : null;
+				webRtc.protection = "other_extension";
+
+				const html = render();
+
+				expect(webRtc.connected, status).toBe(connected);
+				expect(html.includes('data-testid="webrtc-not-held"'), status).toBe(connected);
+			}
+		});
+
+		it("in the browser's language", () => {
+			mock.setLocale("de");
+			connection.status = "connected";
+			webRtc.protection = "other_extension";
+
+			const html = render();
+
+			expect(html).toContain(message("extension_webrtc_other_extension", "de"));
+			expect(html).not.toContain(message("extension_webrtc_other_extension"));
 		});
 	});
 

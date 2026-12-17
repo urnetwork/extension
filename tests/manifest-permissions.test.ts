@@ -7,6 +7,12 @@
 // Firefox (the same manifest.config.ts, BROWSER_TARGET=firefox; the Firefox
 // patch script leaves both lists alone), the required permissions are the ones
 // the store releases carry, and notifications is only optional.
+//
+// Owner, 2026-12-17 ("Submit, add WebRTC fix"): "privacy" is required. While
+// connected the extension holds WebRTC to the proxy (utils/privacy-settings.ts),
+// so sites cannot read the real IP address through it; an optional permission
+// would leave every user who does not grant it exposed. The update asks once,
+// and Chrome keeps the extension disabled until the user accepts.
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { manifestFor as releaseManifestFor } from "./manifest-for";
 
@@ -15,8 +21,9 @@ vi.mock("@crxjs/vite-plugin", () => ({ defineManifest: (manifest: unknown) => ma
 
 // the required permissions of the store releases (v2026.10.30-1086064830),
 // less "tabs" (owner decision 2026-11-27: only a legacy SSO tab listener used
-// it; sign-in goes through chrome.identity.launchWebAuthFlow)
-const REQUIRED = ["proxy", "storage", "alarms", "identity"];
+// it; sign-in goes through chrome.identity.launchWebAuthFlow), plus "privacy"
+// (owner, 2026-12-17)
+const REQUIRED = ["proxy", "storage", "alarms", "identity", "privacy"];
 
 type Permissions = { permissions?: string[]; optional_permissions?: string[] };
 
@@ -31,7 +38,7 @@ describe("the manifest's permissions", () => {
 	});
 
 	for (const target of ["chrome", "firefox"] as const) {
-		it(`${target}: the required permissions are unchanged, and notifications is optional only`, async () => {
+		it(`${target}: the required permissions are the store releases' plus privacy, and notifications is optional only`, async () => {
 			const manifest = await manifestFor(target);
 
 			expect(manifest.permissions).toEqual(REQUIRED);

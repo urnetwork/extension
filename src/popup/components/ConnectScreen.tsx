@@ -27,6 +27,7 @@ import { REACHABLE, addressChanged, reachabilityAfterIpCheck, reachabilityAtStat
 import { useConnectionManager } from "@/utils/use-connection-manager";
 import { useNetworkRetry } from "@/utils/use-network-retry";
 import { useAlertsPermission } from "@/utils/use-alerts-permission";
+import { useWebRtcProtection } from "@/utils/use-webrtc-protection";
 import { useDataPlanAlerts, useDataPlanAlertsSetting, useOutOfDataOffer } from "@/utils/use-data-plan-alerts";
 import { outOfBalanceTitle } from "@/utils/out-of-balance";
 import { useProviderListEnhanced, type RegionGroup } from "@/utils/use-provider-list-enhanced";
@@ -105,6 +106,12 @@ export const ConnectScreen: React.FC = () => {
 	// now if the network never had one, else the regular trial
 	// (utils/out-of-data-offer.ts)
 	const outOfDataOffer = useOutOfDataOffer(outOfBalance?.plan === "free");
+
+	// what WebRTC is held to while the extension's proxy is set: connected,
+	// waiting for a provider, or out of data
+	const webRtcProtection = useWebRtcProtection(
+		status === "connected" || status === "waiting" || status === "out_of_balance",
+	);
 
 	const [selectedLocation, setSelectedLocation] =
 		useState<ConnectLocation | null>(null);
@@ -434,6 +441,12 @@ export const ConnectScreen: React.FC = () => {
 	// does not say the browser is still connected at the previous location: the
 	// waiting note says what holds
 	const keptLocationNote = keptProxyError && !isWaiting;
+	// While the extension's proxy is set, WebRTC is held to it
+	// (utils/privacy-settings.ts). When another extension or policy keeps the
+	// browser's WebRTC setting, or the browser has none, the popup says that
+	// sites can still see the real IP address through WebRTC.
+	const webRtcNotHeld = webRtcProtection !== null && webRtcProtection !== "protected";
+	const webRtcOtherExtension = webRtcProtection === "other_extension";
 
 	// out of data, the alert's own title, as every app's (SPEC.md P17): never
 	// "Insufficient balance"
@@ -544,6 +557,12 @@ export const ConnectScreen: React.FC = () => {
 							style={{ color: "var(--ur-color-yellow-light)" }}
 						>
 							{getMessage("extension_waiting_for_provider_held")}
+						</p>
+					)}
+
+					{webRtcNotHeld && (
+						<p className="mt-2 text-xs" data-testid="webrtc-not-held" style={{ color: "var(--ur-color-yellow-light)" }}>
+							{getMessage(webRtcOtherExtension ? "extension_webrtc_other_extension" : "extension_webrtc_not_limited")}
 						</p>
 					)}
 

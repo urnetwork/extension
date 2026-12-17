@@ -24,6 +24,13 @@
 //     would make assertion ordering nondeterministic. (Code under test must
 //     not RELY on the mock firing them; a test that is about a change
 //     delivers it to onStorageChangedListeners by hand.)
+//   • privacy.network.webRTCIPHandlingPolicy and networkPredictionEnabled
+//     follow the same precedence model as proxy.settings (policy over an
+//     extension with priority over this extension over the browser's
+//     default: "default", and true). set() and clear() change this
+//     extension's own value only; each is recorded. A test can make set()
+//     fail with chrome.runtime.lastError, as a browser that refuses the value
+//     does, or delete chrome.privacy, as a browser without the API.
 //   • i18n.getMessage answers from the extension's generated catalogs
 //     (public/_locales/<locale>/messages.json), English unless a test picks
 //     another locale, and "" for a key the catalog lacks, as Chrome does.
@@ -48,6 +55,31 @@ export type ProxyLevelOfControl =
 
 export type ProxySettingChange = { value: unknown; levelOfControl: ProxyLevelOfControl };
 
+export type PrivacySettingName = "webRTCIPHandlingPolicy" | "networkPredictionEnabled";
+
+// one chrome.privacy.network setting: its layers, its calls, its listeners
+export type PrivacySettingMock = {
+	/** the value in effect */
+	value: () => unknown;
+	/** its levelOfControl for this extension */
+	levelOfControl: () => ProxyLevelOfControl;
+	/** this extension's own value, null when it set none or cleared it */
+	ownValue: () => unknown;
+	/** sets this extension's own value (as an earlier set() would have) */
+	setOwnValue: (value: unknown) => void;
+	/** another extension, with priority over this one, holds it (null: none) */
+	setPriorityExtension: (value: unknown) => void;
+	/** policy fixes it (null: no policy) */
+	setPolicy: (value: unknown) => void;
+	/** set() answers with this chrome.runtime.lastError message (null: sets apply) */
+	failSets: (message: string | null) => void;
+	setCalls: unknown[];
+	clearCalls: unknown[];
+	/** onChange listeners (the background's); fireChange delivers to them */
+	onChangeListeners: Array<(details: ProxySettingChange) => void>;
+	fireChange: () => void;
+};
+
 export type ChromeMock = {
 	/** the object installed as globalThis.chrome */
 	chrome: typeof chrome;
@@ -71,6 +103,8 @@ export type ChromeMock = {
 	setPolicyProxy: (value: unknown) => void;
 	/** currently scheduled alarms by name */
 	alarms: Map<string, chrome.alarms.AlarmCreateInfo>;
+	/** chrome.privacy.network's settings */
+	privacy: Record<PrivacySettingName, PrivacySettingMock>;
 
 	// ---- call recorders (reset with resetCalls) ----
 	proxySettingsSetCalls: unknown[];
@@ -166,6 +200,83 @@ export function installChromeMock(): ChromeMock {
 	const onProxyChangeListeners: Array<(details: ProxySettingChange) => void> = [];
 	const onProxyErrorListeners: Array<(details: { error: string; details: string; fatal: boolean }) => void> = [];
 	const onMessageResponders: ChromeMock["onMessageResponders"] = [];
+
+	// a chrome.privacy.network setting with the browser's default under it
+	function privacySetting(defaultValue: unknown): { api: unknown; mock: PrivacySettingMock } {
+		let policy: unknown = null;
+		let priority: unknown = null;
+		let own: unknown = null;
+		let failure: string | null = null;
+		const setCalls: unknown[] = [];
+		const clearCalls: unknown[] = [];
+		const onChangeListeners: Array<(details: ProxySettingChange) => void> = [];
+		const inEffect = (): ProxySettingChange => {
+			if (policy !== null) return { value: policy, levelOfControl: "not_controllable" };
+			if (priority !== null) return { value: priority, levelOfControl: "controlled_by_other_extensions" };
+			if (own !== null) return { value: own, levelOfControl: "controlled_by_this_extension" };
+			return { value: defaultValue, levelOfControl: "controllable_by_this_extension" };
+		};
+		const api = {
+			get: (_details: unknown, callback: (details: ProxySettingChange) => void) => {
+				const current = inEffect();
+				callback({ value: clone(current.value), levelOfControl: current.levelOfControl });
+			},
+			set: (details: { value: unknown; scope?: string }, callback?: () => void) => {
+				setCalls.push(clone(details));
+				if (failure !== null) {
+					chromeMock.runtime.lastError = { message: failure };
+					try {
+						callback?.();
+					} finally {
+						chromeMock.runtime.lastError = undefined;
+					}
+					return;
+				}
+				own = clone(details.value);
+				callback?.();
+			},
+			clear: (details: { scope?: string }, callback?: () => void) => {
+				clearCalls.push(clone(details));
+				own = null;
+				callback?.();
+			},
+			onChange: {
+				addListener: (listener: (details: ProxySettingChange) => void) => {
+					onChangeListeners.push(listener);
+				},
+			},
+		};
+		const mock: PrivacySettingMock = {
+			value: () => clone(inEffect().value),
+			levelOfControl: () => inEffect().levelOfControl,
+			ownValue: () => clone(own),
+			setOwnValue: (value: unknown) => {
+				own = clone(value);
+			},
+			setPriorityExtension: (value: unknown) => {
+				priority = clone(value);
+			},
+			setPolicy: (value: unknown) => {
+				policy = clone(value);
+			},
+			failSets: (message: string | null) => {
+				failure = message;
+			},
+			setCalls,
+			clearCalls,
+			onChangeListeners,
+			fireChange: () => {
+				const current = inEffect();
+				for (const listener of [...onChangeListeners]) {
+					listener({ value: clone(current.value), levelOfControl: current.levelOfControl });
+				}
+			},
+		};
+		return { api, mock };
+	}
+
+	const webRtcSetting = privacySetting("default");
+	const predictionSetting = privacySetting(true);
 
 	function proxyInEffect(): ProxySettingChange {
 		if (policyProxy !== null) return { value: policyProxy, levelOfControl: "not_controllable" };
@@ -337,6 +448,12 @@ export function installChromeMock(): ChromeMock {
 				},
 			},
 		},
+		privacy: {
+			network: {
+				webRTCIPHandlingPolicy: webRtcSetting.api,
+				networkPredictionEnabled: predictionSetting.api,
+			},
+		},
 		i18n: {
 			getMessage: (key: string) => message(key, locale),
 			getUILanguage: () => locale,
@@ -365,6 +482,10 @@ export function installChromeMock(): ChromeMock {
 			policyProxy = clone(value);
 		},
 		alarms,
+		privacy: {
+			webRTCIPHandlingPolicy: webRtcSetting.mock,
+			networkPredictionEnabled: predictionSetting.mock,
+		},
 		proxySettingsSetCalls,
 		proxySettingsClearCalls,
 		alarmCreateCalls,
