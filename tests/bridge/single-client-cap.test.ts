@@ -128,12 +128,14 @@ describe("the install's client at the proxy cap and after the server removed it"
 			locationId: "location-2",
 		});
 		expect(h.chrome.proxyValue()).toMatchObject(fixedProxy(2));
-		// the browser went from the old proxy to the new one, never direct
+		// the first connect held the browser (127.0.0.1, utils/proxy-manager.ts
+		// hold) until its proxy was set; the location change went from the old
+		// proxy to the new one, with no hold and never direct
 		const settings = h.chrome.proxySettingsSetCalls.map((call) => {
 			const value = (call as { value: { mode: string; rules?: { singleProxy?: { host?: string } } } }).value;
 			return value.rules?.singleProxy?.host ?? value.mode;
 		});
-		expect(settings).toEqual(["SIGNED1.proxy.example.ur", "SIGNED2.proxy.example.ur"]);
+		expect(settings).toEqual(["127.0.0.1", "SIGNED1.proxy.example.ur", "SIGNED2.proxy.example.ur"]);
 	});
 
 	// Until 2026-12-16 this took the proxy off with the kill switch off, and

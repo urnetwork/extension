@@ -352,6 +352,21 @@ type ConnectOutcome =
 // Connects the browser through the install's one client: the saved client when
 // it is this network's and runs at `location`, else a new client at `location`
 // that replaces it.
+//
+// The user pressed Connect, so the browser's requests are held from here until
+// a provider carries them (connect/CODESTYLE.md, "Connected apps hold traffic
+// until a provider is available"; owner 2026-12-18). The saved client is
+// applied at once. Any other connect asks the operator's api first: whether
+// the server still has a saved client the health check found unreachable
+// (savedClientRemoved), and for a new client (provisionClient), one to three
+// calls before there is a proxy to set. Until 2026-12-18 the browser's
+// requests went by its own settings meanwhile. Now the hold goes in before the
+// first call (utils/proxy-manager.ts hold), with the bypass list, so the calls
+// themselves go out; the proxy replaces it. A connect that fails, or throws,
+// takes the hold off, so the browser goes back to its own settings, as after a
+// Disconnect (the extension has no kill switch). A browser that is connected
+// already gets no hold: its proxy stays set until the new one replaces it, and
+// a failed connect leaves it, as before.
 async function connectInternal(location: ConnectLocation | undefined): Promise<ConnectOutcome> {
 	const jwt = await getJwt();
 	if (!jwt) {
@@ -372,16 +387,41 @@ async function connectInternal(location: ConnectLocation | undefined): Promise<C
 	const networkId = jwtNetworkId(jwt);
 
 	const record = await loadBridgeSession();
-	if (
+	const saved =
 		record &&
 		!record.replaceOnConnect &&
 		(!record.networkId || record.networkId === networkId) &&
-		recordLocationKey(record) === connectLocationKey(location) &&
-		!(await savedClientRemoved(record, jwt))
-	) {
-		return applySavedClient(record, jwt, networkId);
+		recordLocationKey(record) === connectLocationKey(location)
+			? record
+			: null;
+	// the saved client, with no question for the server: applied at once
+	if (saved && !(await savedClientInQuestion(saved))) {
+		return applySavedClient(saved, jwt, networkId);
 	}
-	return provisionClient(location, jwt, networkId);
+
+	// the api is asked before there is a proxy to set: held meanwhile
+	const held = await proxyManager.hold();
+	try {
+		const outcome =
+			saved && !(await savedClientRemoved(saved, jwt))
+				? await applySavedClient(saved, jwt, networkId)
+				: await provisionClient(location, jwt, networkId);
+		if (!outcome.ok && held) {
+			await proxyManager.releaseHold();
+		}
+		return outcome;
+	} catch (err) {
+		if (held) {
+			await proxyManager.releaseHold();
+		}
+		throw err;
+	}
+}
+
+// Whether the saved client's fate is a question for the server: the health
+// check found it unreachable (savedClientRemoved).
+async function savedClientInQuestion(record: BridgeSessionRecord): Promise<boolean> {
+	return Boolean(record.clientId) && (await failedClientId()) === record.clientId;
 }
 
 // Whether the server removed the saved client. The server can remove a client
@@ -392,7 +432,7 @@ async function connectInternal(location: ConnectLocation | undefined): Promise<C
 // walks the network's active clients. A list that does not come back keeps the client
 // and asks again on the next connect; a list that has it ends the question.
 async function savedClientRemoved(record: BridgeSessionRecord, jwt: string): Promise<boolean> {
-	if (!record.clientId || (await failedClientId()) !== record.clientId) return false;
+	if (!record.clientId || !(await savedClientInQuestion(record))) return false;
 	const activeClientIds = await activeProxyClientIds(jwt);
 	if (activeClientIds === null) return false;
 	if (activeClientIds.has(record.clientId)) {
