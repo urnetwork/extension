@@ -26,6 +26,30 @@
 // saved connection is read, the listener answers with a Promise, so no request
 // goes out before the extension knows whether it is connected.
 //
+// The hold while a connect waits on the network (hold, releaseHold; owner
+// 2026-12-18). A connect that needs a new client asks the operator's api for
+// it (bridge/background.ts connectInternal), one to three calls, about 0.2 to
+// 2 s, before there is a proxy to set. Until 2026-12-18 the browser's requests
+// went by its own settings meanwhile, though the user had pressed Connect. Now
+// a hold goes in before the first of those calls, and the proxy replaces it:
+// - Chromium: fixed_servers to HOLD_PROXY, a local address nothing answers on,
+//   with the bypass list, so each request fails rather than going direct, and
+//   the pages retry it;
+// - Firefox: the listener's answer waits, as it does while the background
+//   starts, and goes out with the proxy once it is set.
+// The operator's services and the local network are answered at once, as
+// they are while connected: the connect's own api calls go out by them, and
+// on Firefox a call held for the proxy it fetches would never be answered. A
+// connect that fails takes the hold off, so the browser goes back to its own
+// settings, as after a Disconnect; on Firefox the requests that waited are
+// refused, not sent on the browser's own route. A connected browser gets no
+// hold: its proxy stays until the new one replaces it. The privacy settings
+// are held with the hold. A hold is no connection: getActualProxyState
+// reports no proxy, so the session, the popup and the health check see none,
+// and a Chromium background that starts and finds a hold a connect left
+// behind (the browser or the worker stopped mid-connect) releases it, or
+// applies the saved proxy over it.
+//
 // Taking the proxy off releases the setting (Chromium chrome.proxy.settings.clear;
 // on Firefox the listener answers undefined, the browser's own settings): the
 // browser goes back to its own proxy settings, a system or corporate proxy
@@ -78,6 +102,61 @@ const STORAGE_KEYS = {
 	ENABLED: "proxy_enabled",
 	CONFIG: "proxy_config",
 } as const;
+
+// The hold's proxy: the loopback address, at a port below 1024 that no
+// service uses and that neither Chromium nor Firefox restricts, so a request
+// held there is refused on the device and never leaves it. An https proxy, so
+// that a local listener there would get a TLS handshake it cannot answer and
+// never the request's host.
+export const HOLD_PROXY = { scheme: "https", host: "127.0.0.1", port: 2 } as const;
+
+// Chromium: the hold's proxy setting
+function chromeHoldValue(): chrome.proxy.ProxyConfig {
+	return {
+		mode: "fixed_servers",
+		rules: {
+			singleProxy: { scheme: HOLD_PROXY.scheme, host: HOLD_PROXY.host, port: HOLD_PROXY.port },
+			bypassList: chromeBypassList(),
+		},
+	};
+}
+
+// Chromium: whether `value` is the hold's setting
+function isChromeHoldValue(value: chrome.proxy.ProxyConfig | null | undefined): boolean {
+	const proxy = value?.mode === "fixed_servers" ? value.rules?.singleProxy : undefined;
+	return proxy?.host === HOLD_PROXY.host && proxy?.port === HOLD_PROXY.port;
+}
+
+// Firefox: the answer to a request that waited for a hold no proxy replaced:
+// HOLD_PROXY alone, which refuses it, and no fallback after it
+const FIREFOX_REFUSAL: FirefoxProxyAnswer = [
+	{ type: HOLD_PROXY.scheme, host: HOLD_PROXY.host, port: HOLD_PROXY.port },
+	null,
+];
+
+// Firefox: a hold in place. `ended` resolves when it ends, true when a proxy
+// replaced it; it never rejects (a rejected answer is the browser's own route).
+type FirefoxHold = { ended: Promise<boolean>; end: (carried: boolean) => void };
+
+function firefoxHold(): FirefoxHold {
+	let end: (carried: boolean) => void = () => {};
+	const ended = new Promise<boolean>((resolve) => {
+		end = resolve;
+	});
+	return { ended, end };
+}
+
+// whether a request to `url` takes the browser's own route whatever the proxy
+// (utils/bypass-rules.ts); a url with no host to check is not
+function bypassesProxy(url: string, extraHosts: readonly string[]): boolean {
+	let hostname: string;
+	try {
+		hostname = new URL(url).hostname;
+	} catch {
+		return false;
+	}
+	return shouldBypass(hostname, extraHosts);
+}
 
 function getFirefoxProxyApi(): FirefoxProxyApi | null {
 	return (globalThis as FirefoxGlobal).browser?.proxy ?? null;
@@ -140,6 +219,12 @@ class ProxyManager {
 	// answers wait for it
 	private firefoxRestoring: Promise<void> | null = null;
 	private endFirefoxRestoring: (() => void) | null = null;
+	// Firefox: the hold a connect put in place (hold), until a proxy replaces
+	// it or the connect takes it off
+	private firefoxHold: FirefoxHold | null = null;
+	// Chromium: whether the hold is the value this background set last, until
+	// a proxy replaces it or it is released
+	private chromeHolding = false;
 
 	/**
 	 * Firefox: whether the listener is registered and answers with the proxy
@@ -223,11 +308,12 @@ class ProxyManager {
 	 * createProxyInfoFromData), so the null keeps a request from leaving by a
 	 * system or corporate proxy too. Until 2026-12-16 a kill switch that was
 	 * off added { type: "direct" } after the proxy, and the request went out in
-	 * the clear after 5 s. Disconnected, undefined: the browser's own settings.
+	 * the clear after 5 s. Disconnected, undefined: the browser's own settings,
+	 * or the hold while a connect waits for its proxy (firefoxHeldAnswer).
 	 */
-	private firefoxAnswer(details: FirefoxProxyDetails): FirefoxProxyAnswer {
+	private firefoxAnswer(details: FirefoxProxyDetails): FirefoxProxyAnswer | Promise<FirefoxProxyAnswer> {
 		const config = this.firefoxConfig;
-		if (!config) return undefined;
+		if (!config) return this.firefoxHeldAnswer(details);
 
 		// failoverTimeout only says how long Firefox skips a proxy that failed;
 		// with no other entry it tries the proxy again
@@ -258,6 +344,28 @@ class ProxyManager {
 		return [proxyInfo, null];
 	}
 
+	/**
+	 * The listener's answer with no proxy set: undefined, the browser's own
+	 * settings, unless a connect holds the requests (hold). Then a request on
+	 * the bypass list is answered at once, as while disconnected: the connect's
+	 * own api calls go out by it, and one held for the proxy it fetches would
+	 * never be answered. Every other request waits, and goes out with the proxy
+	 * once it is set, or is refused when the hold ends without one.
+	 */
+	private firefoxHeldAnswer(details: FirefoxProxyDetails): FirefoxProxyAnswer | Promise<FirefoxProxyAnswer> {
+		const hold = this.firefoxHold;
+		if (!hold || bypassesProxy(details.url, [])) return undefined;
+		return hold.ended.then((carried) => (carried ? this.firefoxAnswer(details) : FIREFOX_REFUSAL));
+	}
+
+	// Firefox: the hold ends, `carried` when a proxy replaced it; the answers
+	// that waited go out
+	private endFirefoxHold(carried: boolean): void {
+		const hold = this.firefoxHold;
+		this.firefoxHold = null;
+		hold?.end(carried);
+	}
+
 	private addFirefoxProxyListener(config: ProxyConfig): void {
 		const firefoxProxyApi = getFirefoxProxyApi();
 		if (!firefoxProxyApi?.onRequest) return;
@@ -266,13 +374,16 @@ class ProxyManager {
 		// when it was not (a caller other than the background)
 		this.ensureFirefoxListenerRegistered(firefoxProxyApi);
 		this.firefoxRestored();
+		this.endFirefoxHold(true);
 	}
 
 	// Disconnected: the listener stays registered, so it stays persistent, and
-	// answers undefined, the browser's own settings, as no listener would.
+	// answers undefined, the browser's own settings, as no listener would. The
+	// requests a hold kept waiting are refused.
 	private removeFirefoxProxyListener(): void {
 		this.firefoxConfig = null;
 		this.firefoxRestored();
+		this.endFirefoxHold(false);
 	}
 
 	/**
@@ -322,8 +433,9 @@ class ProxyManager {
 
 		const { reading, value } = await readChromeSetting();
 		// another extension's proxy, or policy's, is not this extension's to report
-		// or to check: the browser does not send through this extension's proxy
-		if (reading.control !== "ours" || !value) {
+		// or to check: the browser does not send through this extension's proxy.
+		// Nor is the hold a proxy: no connection, nothing to check.
+		if (reading.control !== "ours" || !value || isChromeHoldValue(value)) {
 			return { enabled: false, mode: "direct", config: null };
 		}
 
@@ -407,9 +519,11 @@ class ProxyManager {
 		const after = (await readChromeSetting()).reading;
 		if (after.control !== "ours") {
 			await clearChromeSetting().catch(() => {});
+			this.chromeHolding = false;
 			throw new ProxyControlError(isControlRefusal(after.control) ? after.control : "other_extension");
 		}
 
+		this.chromeHolding = false;
 		this.state = { enabled: true, mode: "fixed", config };
 		chrome.storage.local.set({
 			[STORAGE_KEYS.ENABLED]: true,
@@ -444,11 +558,113 @@ class ProxyManager {
 		}
 
 		await clearChromeSetting();
+		this.chromeHolding = false;
 		this.state = { enabled: false, mode: "direct", config: null };
 		chrome.storage.local.set({
 			[STORAGE_KEYS.ENABLED]: false,
 			[STORAGE_KEYS.CONFIG]: null,
 		});
+	}
+
+	/**
+	 * Holds the browser's requests while a connect waits on the network for its
+	 * proxy (bridge/background.ts connectInternal), until enable() replaces the
+	 * hold with the proxy or releaseHold() takes it off. The bypass list goes
+	 * by the browser's own route meanwhile, the connect's api calls among it.
+	 * Returns whether it put a hold in place: false when the extension's proxy
+	 * is the browser's already, which stays until the new one replaces it. On
+	 * Chromium it throws a ProxyControlError, and leaves nothing of its own
+	 * set, when the browser keeps the setting from this extension, and throws
+	 * when the browser does not take the value.
+	 */
+	async hold(): Promise<boolean> {
+		const held = await this.holdProxy();
+		if (held) await this.settlePrivacy();
+		return held;
+	}
+
+	private async holdProxy(): Promise<boolean> {
+		const firefoxProxyApi = getFirefoxProxyApi();
+		if (firefoxProxyApi?.onRequest) {
+			if (this.firefoxConfig) return false;
+			this.firefoxHold ??= firefoxHold();
+			// registered at the background's top level already; added here only
+			// when it was not (a caller other than the background)
+			this.ensureFirefoxListenerRegistered(firefoxProxyApi);
+			return true;
+		}
+
+		const { reading, value } = await readChromeSetting();
+		if (isControlRefusal(reading.control)) {
+			throw new ProxyControlError(reading.control);
+		}
+		// connected: the proxy in effect holds the requests already (an older
+		// version's pool, pac_script, included)
+		if (
+			reading.control === "ours" &&
+			!isChromeHoldValue(value) &&
+			(value?.mode === "fixed_servers" || value?.mode === "pac_script")
+		) {
+			return false;
+		}
+
+		this.chromeHolding = true;
+		try {
+			await new Promise<void>((resolve, reject) => {
+				chrome.proxy.settings.set({ value: chromeHoldValue(), scope: "regular" }, () => {
+					const error = lastErrorMessage();
+					if (error) {
+						reject(new Error(error));
+						return;
+					}
+					resolve();
+				});
+			});
+			// as enableProxy: a value under another one's that took the setting
+			// meanwhile is taken off again
+			const after = (await readChromeSetting()).reading;
+			if (after.control !== "ours") {
+				throw new ProxyControlError(isControlRefusal(after.control) ? after.control : "other_extension");
+			}
+		} catch (err) {
+			// nothing of the extension's own stays: the browser was not
+			// connected, so its own value, if any, was no proxy
+			this.chromeHolding = false;
+			await clearChromeSetting().catch(() => {});
+			throw err;
+		}
+		return true;
+	}
+
+	/**
+	 * Takes off a hold that no proxy replaced (the connect failed): the browser
+	 * goes back to its own settings, as after a Disconnect, and on Firefox the
+	 * requests that waited are refused. Leaves a proxy that replaced it, and
+	 * the saved connect intent, as they are. Then settles the privacy settings.
+	 * Never throws.
+	 */
+	async releaseHold(): Promise<void> {
+		try {
+			if (isFirefoxProxyApiAvailable()) {
+				this.endFirefoxHold(false);
+			} else {
+				await this.releaseChromeHold();
+			}
+		} catch (err) {
+			console.error("Failed to release the connect's hold:", err);
+		} finally {
+			await this.settlePrivacy();
+		}
+	}
+
+	// Chromium: clears the hold this background set, while no proxy replaced
+	// it. It is the extension's own value then, in effect or under another
+	// extension's or policy's that took the setting meanwhile (where it would
+	// come back once that goes), and clear() takes off that value alone.
+	private async releaseChromeHold(): Promise<void> {
+		if (!this.chromeHolding) return;
+		this.chromeHolding = false;
+		await clearChromeSetting();
 	}
 
 	/** Atomically swap to a new proxy config without transitioning through direct. */
@@ -484,7 +700,8 @@ class ProxyManager {
 	}
 
 	// The privacy settings, to match the proxy as it stands: held while the
-	// extension's proxy is the browser's, released otherwise. A Chromium proxy
+	// extension's proxy is the browser's, or a connect's hold, released
+	// otherwise. A Chromium proxy
 	// setting that could not be read leaves them as they are, so a read that
 	// fails while connected never lets WebRTC go; the next settle decides.
 	// Never throws.
@@ -492,8 +709,9 @@ class ProxyManager {
 		let connected: boolean;
 		try {
 			if (isFirefoxProxyApiAvailable()) {
-				connected = this.firefoxConfig !== null;
+				connected = this.firefoxConfig !== null || this.firefoxHold !== null;
 			} else {
+				// the hold (holdProxy) is fixed_servers too: held with it
 				const { reading, value } = await readChromeSetting();
 				// readChromeSetting answers no mode for a read that failed
 				if (reading.mode === undefined) return;
@@ -539,10 +757,16 @@ class ProxyManager {
 			return;
 		}
 
-		const { reading } = await readChromeSetting();
+		const { reading, value } = await readChromeSetting();
 		const actualState = await this.getActualProxyState();
 		if (actualState.enabled) {
 			this.state = actualState;
+			return;
+		}
+		// a connect under way holds the requests (hold): it replaces the hold
+		// or releases it. One that a stopped background left is released, or
+		// the saved proxy is applied over it, below.
+		if (this.chromeHolding && reading.control === "ours" && isChromeHoldValue(value)) {
 			return;
 		}
 
