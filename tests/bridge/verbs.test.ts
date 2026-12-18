@@ -6,17 +6,6 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { createBridgeHarness, type BridgeHarness, type FakePort } from "./harness";
 import { makeJwt, NETWORK_ID } from "./harness";
 
-// A connect that asks the api holds the browser's requests meanwhile
-// (utils/proxy-manager.ts hold); one that fails sets no proxy, and takes the
-// hold off, so the browser has its own settings again.
-function expectHoldReleasedWithNoProxy(h: BridgeHarness): void {
-	const hosts = h.chrome.proxySettingsSetCalls.map(
-		(call) => (call as { value: { rules?: { singleProxy?: { host?: string } } } }).value.rules?.singleProxy?.host,
-	);
-	expect(hosts).toEqual(["127.0.0.1"]);
-	expect(h.chrome.ownProxyValue()).toBeNull();
-}
-
 describe("bridge verb dispatch", () => {
 	let h: BridgeHarness;
 	let app: FakePort;
@@ -193,7 +182,7 @@ describe("bridge verb dispatch", () => {
 
 		expect(res.ok).toBe(false);
 		expect(res.code).toBe("incomplete_config");
-		expectHoldReleasedWithNoProxy(h);
+		expect(h.chrome.proxySettingsSetCalls).toHaveLength(0);
 	});
 
 	it("CONNECT rejects a proxy response without an extension-owned RPC endpoint", async () => {
@@ -214,6 +203,6 @@ describe("bridge verb dispatch", () => {
 
 		expect(res.ok).toBe(false);
 		expect(res.code).toBe("incomplete_config");
-		expectHoldReleasedWithNoProxy(h);
+		expect(h.chrome.proxySettingsSetCalls).toHaveLength(0);
 	});
 });

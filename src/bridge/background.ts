@@ -353,20 +353,27 @@ type ConnectOutcome =
 // it is this network's and runs at `location`, else a new client at `location`
 // that replaces it.
 //
-// The user pressed Connect, so the browser's requests are held from here until
-// a provider carries them (connect/CODESTYLE.md, "Connected apps hold traffic
-// until a provider is available"; owner 2026-12-18). The saved client is
-// applied at once. Any other connect asks the operator's api first: whether
-// the server still has a saved client the health check found unreachable
-// (savedClientRemoved), and for a new client (provisionClient), one to three
-// calls before there is a proxy to set. Until 2026-12-18 the browser's
-// requests went by its own settings meanwhile. Now the hold goes in before the
-// first call (utils/proxy-manager.ts hold), with the bypass list, so the calls
-// themselves go out; the proxy replaces it. A connect that fails, or throws,
-// takes the hold off, so the browser goes back to its own settings, as after a
-// Disconnect (the extension has no kill switch). A browser that is connected
-// already gets no hold: its proxy stays set until the new one replaces it, and
-// a failed connect leaves it, as before.
+// The saved client is applied at once. Any other connect asks the operator's
+// api first: whether the server still has a saved client the health check
+// found unreachable (savedClientRemoved), and for a new client
+// (provisionClient: a location picked while disconnected, a saved client to
+// replace, the first connect), one to three calls, about 0.2 to 2 s, before
+// there is a proxy of its own to set. Meanwhile a browser that is not
+// connected goes through the saved client's proxy (owner 2026-12-18: "just
+// keep using the old proxy url until a new one is created. the old one will
+// just fail"): it is set before the first call (standInSavedClient), and the
+// connect's proxy replaces it. Requests through it go out while that client
+// lives, and fail once the server has removed it. It is no connection: no
+// SESSION_CHANGED, no health count, no failed mark, no device-rpc, and the
+// popup shows none (utils/proxy-manager.ts standIn). A connect that fails, or
+// throws, takes it off, so the browser goes back to its own settings, as after
+// a Disconnect (the extension has no kill switch). With no saved client of
+// this network (the first connect after install, or another network's), the
+// browser keeps its own settings until the new client's proxy is set. A
+// browser that is connected already keeps its proxy until the new one replaces
+// it, and a failed connect leaves it, as before. Earlier on 2026-12-18 a
+// placeholder proxy (127.0.0.1:2) held the requests instead; the owner chose
+// the saved client's proxy over it the same day.
 async function connectInternal(location: ConnectLocation | undefined): Promise<ConnectOutcome> {
 	const jwt = await getJwt();
 	if (!jwt) {
@@ -399,23 +406,42 @@ async function connectInternal(location: ConnectLocation | undefined): Promise<C
 		return applySavedClient(saved, jwt, networkId);
 	}
 
-	// the api is asked before there is a proxy to set: held meanwhile
-	const held = await proxyManager.hold();
+	// the api is asked before there is a proxy of the connect's own: the saved
+	// client's stands in meanwhile
+	const standingIn = await standInSavedClient(record, networkId);
 	try {
 		const outcome =
 			saved && !(await savedClientRemoved(saved, jwt))
 				? await applySavedClient(saved, jwt, networkId)
 				: await provisionClient(location, jwt, networkId);
-		if (!outcome.ok && held) {
-			await proxyManager.releaseHold();
+		if (!outcome.ok && standingIn) {
+			await proxyManager.endStandIn();
 		}
 		return outcome;
 	} catch (err) {
-		if (held) {
-			await proxyManager.releaseHold();
+		if (standingIn) {
+			await proxyManager.endStandIn();
 		}
 		throw err;
 	}
+}
+
+// Sets the saved client's proxy while a connect asks the api for its own, when
+// the browser is not connected (utils/proxy-manager.ts standIn). Not another
+// network's client: it would carry this network's requests on another
+// account's client. A record without a network predates it and is the stored
+// identity's (setup and sign-out remove the record). Returns whether it set
+// it.
+async function standInSavedClient(record: BridgeSessionRecord | null, networkId: string | null): Promise<boolean> {
+	if (!record || (record.networkId && record.networkId !== networkId)) {
+		return false;
+	}
+	// connected: its proxy stays until the new one replaces it
+	if ((await proxyManager.getActualProxyState()).enabled) {
+		return false;
+	}
+	await proxyManager.standIn(savedProxyConfig(record));
+	return true;
 }
 
 // Whether the saved client's fate is a question for the server: the health
@@ -635,8 +661,9 @@ async function giveBackInstallClients(jwt: string, networkId: string | null): Pr
 // until a connect succeeds or the user disconnects, and the popup shows the
 // wait for a provider at once rather than after three failed checks. Until
 // 2026-12-16 a kill switch that was off took the proxy off here. A browser
-// that was not connected has no proxy of the extension's set, and stays as it
-// was.
+// that was not connected has no proxy of the extension's set, or the saved
+// client's standing in, which is no connection (getActualProxyState reports
+// none): nothing is reported, and the connect takes it off (connectInternal).
 async function leaveGivenBackProxy(): Promise<void> {
 	await clearProxyHealth();
 	const state = await proxyManager.getActualProxyState();
