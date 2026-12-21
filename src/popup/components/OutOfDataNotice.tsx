@@ -1,7 +1,8 @@
 import React, { useState } from "react";
 import { getMessage } from "@/utils/i18n";
 import type { OutOfBalanceAlert } from "@/utils/connection-manager";
-import { BUY_DATA_URL, GET_PRO_URL, fillPlaceholders, freeRefreshLine, outOfBalanceTitle } from "@/utils/out-of-balance";
+import { BUY_DATA_URL, fillPlaceholders, freeRefreshLine, outOfBalanceTitle } from "@/utils/out-of-balance";
+import { GET_PRO_OUT_OF_DATA_URL } from "@/utils/get-pro-link";
 import type { OutOfDataOffer } from "@/utils/out-of-data-offer";
 import { useMinuteClock } from "@/utils/use-minute-clock";
 import { openBuyDataAfterDisconnect } from "@/utils/use-data-plan-alerts";
@@ -107,7 +108,7 @@ export const OutOfDataNotice: React.FC<{
 						{getMessage("extension_buy_data")}
 					</a>
 				) : (
-					<a className={linkClass} href={GET_PRO_URL} target="_blank" rel="noopener noreferrer">
+					<a className={linkClass} href={GET_PRO_OUT_OF_DATA_URL} target="_blank" rel="noopener noreferrer">
 						{proOfferLabel(offer)}
 					</a>
 				)}

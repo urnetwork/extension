@@ -364,7 +364,7 @@ describe("popup connect screen", () => {
 			expect(html).toContain("To upgrade, press Disconnect first. Payment can't get through until you do.");
 			// the offer not read yet: Get Pro
 			expect(html).toContain('data-out-of-data-offer="unread"');
-			expect(link(html, "Get Pro")).toBe("https://ur.io/app/offer");
+			expect(link(html, "Get Pro")).toBe("https://ur.io/app/offer?entry=out_of_data");
 			// free accounts are not shown data packs
 			expect(link(html, "Buy data")).toBeUndefined();
 			expect(html).not.toContain("https://ur.io/buy-data");
@@ -381,7 +381,7 @@ describe("popup connect screen", () => {
 
 			expect(html).toContain('data-out-of-data-offer="welcome"');
 			expect(html).toContain(message("welcome_offer_eyebrow"));
-			expect(link(html, "Start free trial with 25% off your first year")).toBe("https://ur.io/app/offer");
+			expect(link(html, "Start free trial with 25% off your first year")).toBe("https://ur.io/app/offer?entry=out_of_data");
 			expect(html).not.toContain("https://ur.io/buy-data");
 		});
 
@@ -394,7 +394,7 @@ describe("popup connect screen", () => {
 
 			expect(html).toContain('data-out-of-data-offer="trial"');
 			expect(html).not.toContain(message("welcome_offer_eyebrow"));
-			expect(link(html, message("start_free_trial"))).toBe("https://ur.io/app/offer");
+			expect(link(html, message("start_free_trial"))).toBe("https://ur.io/app/offer?entry=out_of_data");
 			expect(html).not.toContain("https://ur.io/buy-data");
 		});
 
@@ -454,7 +454,7 @@ describe("popup connect screen", () => {
 			const html = render();
 
 			expect(statusLine(html)).toBe("Disconnected");
-			expect(link(html, "Get Pro")).toBe("https://ur.io/app/offer");
+			expect(link(html, "Get Pro")).toBe("https://ur.io/app/offer?entry=out_of_data");
 			expect(html).not.toContain("press Disconnect first");
 			expect(html).not.toContain("Pages won't load");
 			expect(buttons(html)).toContain("Connect");
@@ -498,7 +498,7 @@ describe("popup connect screen", () => {
 			expect(count(html, TURN_ON_ALERTS)).toBe(1);
 			expect(count(html, TURN_ON_ALERTS_ROW)).toBe(0);
 			const notice = html.indexOf('data-testid="out-of-data-notice"');
-			const getPro = html.indexOf('href="https://ur.io/app/offer"');
+			const getPro = html.indexOf('href="https://ur.io/app/offer?entry=out_of_data"');
 			expect(notice).toBeGreaterThanOrEqual(0);
 			expect(getPro).toBeGreaterThan(notice);
 			expect(html.indexOf(TURN_ON_ALERTS)).toBeGreaterThan(getPro);
@@ -553,7 +553,7 @@ describe("popup connect screen", () => {
 			expect(html).toContain("300 MiB");
 			expect(html).toContain("5h 13m");
 			expect(html).not.toMatch(/\{(remaining|time)\}/);
-			expect(link(html, "Get Pro")).toBe("https://ur.io/app/offer");
+			expect(link(html, "Get Pro")).toBe("https://ur.io/app/offer?entry=out_of_data");
 			expect(html).not.toContain("https://ur.io/buy-data");
 			// a close for the rest of the UTC day (SPEC.md P10)
 			expect(html).toMatch(/<button[^>]*aria-label="Close"[^>]*data-close-banner="lowData"/);
@@ -580,7 +580,7 @@ describe("popup connect screen", () => {
 			expect(html).not.toContain("{date}");
 			expect(html).toContain(message("pro_ending_body"));
 			// a gift, manual, crypto or gamma year renews through Get Pro (SPEC.md P9)
-			expect(link(html, message("crypto_term_renew"))).toBe("https://ur.io/app/offer");
+			expect(link(html, message("crypto_term_renew"))).toBe("https://ur.io/app/offer?entry=get_pro");
 			expect(html).toMatch(/<button[^>]*aria-label="Close"[^>]*data-close-banner="proEnding"/);
 		});
 

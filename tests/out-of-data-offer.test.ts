@@ -167,7 +167,7 @@ describe("the low-data banner's Get Pro", () => {
 		bg.answer({ kind: "welcome", percentOff: 25 });
 		await done;
 		expect(open).toHaveBeenCalledTimes(1);
-		expect(open).toHaveBeenCalledWith("https://ur.io/app/offer");
+		expect(open).toHaveBeenCalledWith("https://ur.io/app/offer?entry=out_of_data");
 	});
 
 	it("opens it regardless after 4 s when the background has not answered", async () => {
@@ -179,7 +179,7 @@ describe("the low-data banner's Get Pro", () => {
 		expect(open).not.toHaveBeenCalled();
 		await vi.advanceTimersByTimeAsync(1);
 		await done;
-		expect(open).toHaveBeenCalledWith("https://ur.io/app/offer");
+		expect(open).toHaveBeenCalledWith("https://ur.io/app/offer?entry=out_of_data");
 	});
 
 	it("opens it at once when the background cannot be asked", async () => {
@@ -187,7 +187,7 @@ describe("the low-data banner's Get Pro", () => {
 		const open = vi.fn();
 
 		await hooks.openProOfferAfterIssue(undefined, open);
-		expect(open).toHaveBeenCalledWith("https://ur.io/app/offer");
+		expect(open).toHaveBeenCalledWith("https://ur.io/app/offer?entry=out_of_data");
 	});
 
 	it("the one offer wait: 4 s, the out-of-data alert's too, inside a click's 5 s of user activation", () => {
