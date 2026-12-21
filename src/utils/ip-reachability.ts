@@ -26,7 +26,7 @@ const FAILURES_BEFORE_WARNING = 3;
 
 // the proxy is set, and the browser sends through it
 function proxyActive(status: ConnectionStatus): boolean {
-	return status === "connected" || status === "waiting";
+	return status === "connected" || status === "waiting" || status === "client_limit";
 }
 
 /** After the status changed, or was read again. */
@@ -53,6 +53,7 @@ function addressOf(status: ConnectionStatus): "proxy" | "own" | "other" | null {
 		case "connected":
 		case "waiting":
 		case "out_of_balance":
+		case "client_limit":
 			return "proxy";
 		case "idle":
 		case "error":

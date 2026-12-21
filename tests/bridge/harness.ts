@@ -152,6 +152,7 @@ export type BridgeHarness = {
 		authNetworkClient: ReturnType<typeof vi.fn>;
 		removeNetworkClient: ReturnType<typeof vi.fn>;
 		activeProxyClientIds: ReturnType<typeof vi.fn>;
+		proxyClientLimit: ReturnType<typeof vi.fn>;
 		subscriptionBalance: ReturnType<typeof vi.fn>;
 		subscriptionWindows: ReturnType<typeof vi.fn>;
 		issueWelcomeOffer: ReturnType<typeof vi.fn>;
@@ -187,6 +188,9 @@ export async function createBridgeHarness(): Promise<BridgeHarness> {
 	const removeNetworkClient = vi.fn(async (): Promise<unknown> => ({}));
 	// the network's proxy list did not come back, unless a test says what it holds
 	const activeProxyClientIds = vi.fn(async (): Promise<Set<string> | null> => null);
+	// the device limit's hold on the install's proxy: the list did not come
+	// back, unless a test says what it holds
+	const proxyClientLimit = vi.fn(async (): Promise<"upgrade" | "remove_client" | "none" | null> => null);
 	// the balance did not come back, unless a test says what it holds
 	const subscriptionBalance = vi.fn(
 		async (): Promise<{ balanceByteCount: number; pro: boolean } | null> => null,
@@ -199,6 +203,7 @@ export async function createBridgeHarness(): Promise<BridgeHarness> {
 		authNetworkClient,
 		removeNetworkClient,
 		activeProxyClientIds,
+		proxyClientLimit,
 		subscriptionBalance,
 		subscriptionWindows,
 		issueWelcomeOffer,
@@ -214,6 +219,7 @@ export async function createBridgeHarness(): Promise<BridgeHarness> {
 			authNetworkClient,
 			removeNetworkClient,
 			activeProxyClientIds,
+			proxyClientLimit,
 			subscriptionBalance,
 			subscriptionWindows,
 			issueWelcomeOffer,

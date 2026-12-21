@@ -53,7 +53,12 @@ import { createElement, type FC } from "react";
 import { renderToString } from "react-dom/server";
 import { MemoryRouter } from "react-router-dom";
 import { installChromeMock, message, type ChromeMock } from "./chrome-mock";
-import type { BlockedProxy, ConnectionStatus, OutOfBalanceAlert } from "../src/utils/connection-manager";
+import type {
+	BlockedProxy,
+	ClientLimitAlert,
+	ConnectionStatus,
+	OutOfBalanceAlert,
+} from "../src/utils/connection-manager";
 import type { AlertsPermission } from "../src/utils/use-alerts-permission";
 import type { DataPlanAlerts } from "../src/utils/data-plan-alerts";
 import type { OutOfDataOffer } from "../src/utils/out-of-data-offer";
@@ -67,14 +72,16 @@ const connection: {
 	status: ConnectionStatus;
 	error: string | null;
 	outOfBalance: OutOfBalanceAlert | null;
+	clientLimit: ClientLimitAlert | null;
 	blocked: BlockedProxy | null;
-} = { status: "idle", error: null, outOfBalance: null, blocked: null };
+} = { status: "idle", error: null, outOfBalance: null, clientLimit: null, blocked: null };
 
 vi.mock("@/utils/use-connection-manager", () => ({
 	useConnectionManager: () => ({
 		status: connection.status,
 		error: connection.error,
 		outOfBalance: connection.outOfBalance,
+		clientLimit: connection.clientLimit,
 		blocked: connection.blocked,
 		connect: async () => "connected",
 		disconnect: async () => {},
@@ -143,6 +150,7 @@ beforeEach(() => {
 	connection.status = "idle";
 	connection.error = null;
 	connection.outOfBalance = null;
+	connection.clientLimit = null;
 	connection.blocked = null;
 	alerts.permission = "unread";
 	dataPlan.alerts = { lowData: null, proEnding: null };
@@ -216,6 +224,86 @@ describe("popup connect screen", () => {
 		// the browser is still set to the proxy: disconnecting is how to leave it
 		expect(buttons(html)).toContain("Disconnect");
 		expect(buttons(html)).not.toContain("Connect");
+	});
+
+	// Owner approval 2026-12-21: the network's connected devices fill its
+	// plan's limit, and the platform refuses the extension's proxy. The popup
+	// said it was waiting for a provider; it says the device limit is reached,
+	// with the apps' approved strings, and the proxy holds as for any failure.
+	describe("the device limit", () => {
+		it("the free plan: Device limit reached, Get Pro or disconnect another device, and Disconnect first", () => {
+			connection.status = "client_limit";
+			connection.clientLimit = { prompt: "upgrade", held: true };
+
+			const html = render();
+
+			expect(statusLine(html)).toBe("Device limit reached");
+			expect(html).toContain('data-testid="client-limit-notice"');
+			expect(html).toContain('data-client-limit-prompt="upgrade"');
+			expect(html).toContain(message("client_limit_upgrade_message"));
+			expect(message("client_limit_upgrade_message")).toBe(
+				"Your free plan connects a limited number of devices at once. Upgrade to UR Pro to connect more, or disconnect URnetwork on another device.",
+			);
+			expect(html).toContain(message("insufficient_balance_disconnect_first"));
+			// the apps' entry point for the client limit's Get Pro
+			expect(link(html, "Get Pro")).toBe("https://ur.io/app/offer?entry=feature_gate");
+			// not the wait for a provider, and not the popup's own reachability warning
+			expect(statusLine(html)).not.toBe("Finding providers…");
+			expect(html).not.toContain('data-testid="waiting-for-provider"');
+			expect(html).not.toContain(message("extension_proxy_active_network_unreachable"));
+			expect(buttons(html)).toContain("Disconnect");
+			expect(buttons(html)).not.toContain("Connect");
+		});
+
+		it("Pro at its limit, or an Embed allowance: free a slot, never Get Pro", () => {
+			connection.status = "client_limit";
+			connection.clientLimit = { prompt: "remove_client", held: true };
+
+			const html = render();
+
+			expect(statusLine(html)).toBe("Device limit reached");
+			expect(html).toContain(message("client_limit_remove_client_message"));
+			expect(html).not.toContain(message("client_limit_upgrade_message"));
+			expect(link(html, "Get Pro")).toBeUndefined();
+			expect(html).not.toContain("ur.io/app/offer");
+			expect(buttons(html)).toContain("Disconnect");
+		});
+
+		it("after the user disconnected: the notice and its Get Pro stay, with Connect, and no Disconnect-first line", () => {
+			connection.status = "idle";
+			connection.clientLimit = { prompt: "upgrade", held: false };
+
+			const html = render();
+
+			expect(statusLine(html)).toBe("Disconnected");
+			expect(html).toContain('data-client-limit-held="false"');
+			expect(link(html, "Get Pro")).toBe("https://ur.io/app/offer?entry=feature_gate");
+			expect(html).not.toContain(message("insufficient_balance_disconnect_first"));
+			expect(buttons(html)).toContain("Connect");
+		});
+
+		it("after a location change failed: the reason, and no claim it is still connected there", () => {
+			connection.status = "client_limit";
+			connection.clientLimit = { prompt: "upgrade", held: true };
+			connection.error = LIMIT;
+
+			const html = render();
+
+			expect(html).toContain(LIMIT);
+			expect(html).not.toContain(message("extension_location_unchanged"));
+		});
+
+		it("in the browser's language", () => {
+			mock.setLocale("de");
+			connection.status = "client_limit";
+			connection.clientLimit = { prompt: "upgrade", held: true };
+
+			const html = render();
+
+			expect(statusLine(html)).toBe(message("client_limit_reached", "de"));
+			expect(html).toContain(message("client_limit_upgrade_message", "de"));
+			expect(html).not.toContain(message("client_limit_upgrade_message"));
+		});
 	});
 
 	it("waiting after a location change failed: the reason, and no claim it is still connected there", () => {
@@ -718,6 +806,7 @@ describe("popup connect screen", () => {
 				["connected", true],
 				["waiting", true],
 				["out_of_balance", true],
+				["client_limit", true],
 				["idle", false],
 				["connecting", false],
 				["blocked", false],
@@ -726,6 +815,7 @@ describe("popup connect screen", () => {
 			] as const) {
 				connection.status = status;
 				connection.outOfBalance = status === "out_of_balance" ? { plan: "free", held: true } : null;
+				connection.clientLimit = status === "client_limit" ? { prompt: "upgrade", held: true } : null;
 				webRtc.protection = "other_extension";
 
 				const html = render();

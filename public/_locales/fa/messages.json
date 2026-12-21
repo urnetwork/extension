@@ -35,6 +35,18 @@
     "message": "شهرها",
     "description": "Provider list group title for cities"
   },
+  "client_limit_reached": {
+    "message": "به سقف تعداد دستگاه‌ها رسیده‌اید",
+    "description": "Title of the in-app notice and of the local notification shown while the platform holds this device off because the account network already has its plan's most devices connected at once (the concurrent client limit). The device does not connect until a slot frees, the user upgrades, or the hold ends; the user's traffic stays in the tunnel. Short, like a heading."
+  },
+  "client_limit_remove_client_message": {
+    "message": "طرح شما به سقف تعداد دستگاه‌های متصل هم‌زمان رسیده است. در دستگاهی که دیگر از آن استفاده نمی‌کنید، از حساب URnetwork خارج شوید، سپس دوباره امتحان کنید.",
+    "description": "Body under client_limit_reached, in the app and in the local notification, for a UR Pro account: it already has as many devices connected at once as its plan allows, the highest plan, so no upgrade helps. Signing out on another device frees its slot; Retry is the button beside it. Also shown when a sign-in on a new device is refused for the same limit. Keep URnetwork as it is."
+  },
+  "client_limit_upgrade_message": {
+    "message": "در طرح رایگان شما، فقط تعداد محدودی دستگاه می‌توانند به‌طور هم‌زمان متصل شوند. برای اتصال دستگاه‌های بیشتر به UR Pro ارتقا دهید، یا اتصال URnetwork را در دستگاه دیگری قطع کنید.",
+    "description": "Body under client_limit_reached, in the app and in the local notification, for an account on the free plan: it already has as many devices connected at once as the free plan allows, so this device cannot connect. UR Pro allows more; Get Pro is the button beside it. Also shown when a sign-in on a new device is refused for the same limit. Keep UR Pro and URnetwork as they are."
+  },
   "close": {
     "message": "بستن",
     "description": "Billing errors. Every one is shown to the user WITH a remedy: a payment error they cannot see is a payment error they will hit again."

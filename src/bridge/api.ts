@@ -113,6 +113,37 @@ export async function activeProxyClientIds(byJwt: string): Promise<Set<string> |
 	}
 }
 
+// What the concurrent client limit does to the install's hosted proxy, as the
+// network's proxies list says (GET /network/proxies, the proxy's
+// `client_limit`, server 2026-12-21): the network's connected devices fill its
+// plan's limit and the proxy is not one of them, so the platform refuses its
+// connection and its traffic waits. "upgrade": UR Pro lifts the limit (the
+// refusal's upgrade_required); "remove_client": no upgrade does (Pro at its
+// limit, an Embed allowance), and a slot has to be freed. "none": the list
+// came back without a hold on the proxy, or without the proxy. null: the list
+// did not come back. Asked only when the health check finds the proxy not
+// answering (utils/proxy-health.ts), as the balance is.
+export type ProxyClientLimit = "upgrade" | "remove_client";
+
+export async function proxyClientLimit(byJwt: string, clientId: string): Promise<ProxyClientLimit | "none" | null> {
+	try {
+		const result = await extensionApiClient().networkProxies({ token: byJwt });
+		if (!Array.isArray(result?.clients)) return null;
+		const client = result.clients.find((client) => client.client_id === clientId);
+		// newer than the sdk's generated types: read at the wire
+		const limit = (client as { client_limit?: unknown } | undefined)?.client_limit;
+		if (typeof limit !== "object" || limit === null) return "none";
+		const { client_limit_exceeded: exceeded, upgrade_required: upgrade } = limit as {
+			client_limit_exceeded?: unknown;
+			upgrade_required?: unknown;
+		};
+		if (exceeded !== true) return "none";
+		return upgrade === true ? "upgrade" : "remove_client";
+	} catch {
+		return null;
+	}
+}
+
 // The network's data balance (GET /subscription/balance), or null when it did
 // not come back. Read when a health check fails, to tell an account with no
 // data left, whose proxy carries nothing until data is available again, from

@@ -29,7 +29,9 @@ import { getMessage } from "./i18n";
 import {
 	connectCheckPending,
 	proxyHealthReportWithPlan,
+	parseClientLimitPrompt,
 	parsePlan,
+	type ClientLimitPrompt,
 	type OutOfBalancePlan,
 	type ProxyHealthReport,
 } from "./proxy-health-report";
@@ -54,6 +56,11 @@ import type { ConnectLocation } from "./sdk-types";
 // - out_of_balance: the proxy is set and the account has no data left, so the
 //   browser is offline until data is available or a disconnect
 //   (utils/out-of-balance.ts);
+// - client_limit: the proxy is set and does not answer because the network's
+//   connected devices fill its plan's limit, so the platform refuses the
+//   proxy and the browser is offline until a slot frees, an upgrade, or a
+//   disconnect. The popup says the device limit is reached (owner approval
+//   2026-12-21; until then it said it was waiting for a provider);
 // - blocked: another extension holds the browser's proxy setting with
 //   priority, or policy fixes it, so the extension cannot connect.
 export type ConnectionStatus =
@@ -63,6 +70,7 @@ export type ConnectionStatus =
 	| "connected"
 	| "waiting"
 	| "out_of_balance"
+	| "client_limit"
 	| "blocked"
 	| "error";
 
@@ -71,6 +79,13 @@ export type ConnectionStatus =
 // that ur.io's Get Pro and Buy data, which cannot load through the held proxy,
 // are there to open.
 export type OutOfBalanceAlert = { plan: OutOfBalancePlan; held: boolean };
+
+// The device-limit notice: what it offers (utils/proxy-health-report.ts
+// ClientLimitPrompt), Get Pro or a freed slot. held: the proxy is set and holds
+// the browser's traffic; false once the user disconnected from it, which keeps
+// the notice, as the out-of-data alert is kept, so that ur.io's Get Pro, which
+// cannot load through the held proxy, is there to open.
+export type ClientLimitAlert = { prompt: ClientLimitPrompt; held: boolean };
 
 // Who keeps the proxy setting from this extension, and whether the extension
 // still means to be connected (its value waits under the other one's, and a
@@ -86,6 +101,7 @@ export interface ConnectionManagerCallbacks {
 	// happen.
 	onError: (message: string | null) => void;
 	onOutOfBalance?: (alert: OutOfBalanceAlert | null) => void;
+	onClientLimit?: (alert: ClientLimitAlert | null) => void;
 	onBlocked?: (blocked: BlockedProxy | null) => void;
 }
 
@@ -118,7 +134,7 @@ function parseView(value: unknown): ProxyView | null {
 	};
 }
 
-type HeldReport = { report: ProxyHealthReport; plan: OutOfBalancePlan | null } | null;
+type HeldReport = { report: ProxyHealthReport; plan: OutOfBalancePlan | null; prompt?: ClientLimitPrompt } | null;
 
 // the background's own connect failures (bridge/background.ts), whose English
 // is not the server's: the popup says them in its own words
@@ -127,6 +143,7 @@ const OWN_FAILURE_CODES = ["incomplete_config", "not_setup"];
 export class ConnectionManager {
 	private status: ConnectionStatus = "loading";
 	private outOfBalancePlan: OutOfBalancePlan | null = null;
+	private clientLimitPrompt: ClientLimitPrompt | null = null;
 	private callbacks: ConnectionManagerCallbacks;
 	private send: BackgroundSendFn;
 	private operationLock = false;
@@ -295,8 +312,8 @@ export class ConnectionManager {
 
 	// How the first check after a connect ended: Connected when a probe passed;
 	// otherwise the proxy as it stands, with the report the check kept: waiting
-	// for a provider while it does not answer yet, the out-of-data alert, or
-	// Connected when it kept none (no check ran).
+	// for a provider while it does not answer yet, the out-of-data alert, the
+	// device limit, or Connected when it kept none (no check ran).
 	private async showCheckEnd(health: unknown, view: ProxyView): Promise<void> {
 		if (health === "healthy") {
 			this.show("connected");
@@ -309,8 +326,10 @@ export class ConnectionManager {
 
 	private async end(type: "POPUP_DISCONNECT" | "POPUP_END_SESSION"): Promise<void> {
 		if (this.destroyed) return;
-		// out of data, the alert stays without the proxy: its links load now
+		// out of data, the alert stays without the proxy: its links load now;
+		// so does the device-limit notice
 		const outOfBalance = this.status === "out_of_balance" ? this.outOfBalancePlan : null;
+		const clientLimit = this.status === "client_limit" ? this.clientLimitPrompt : null;
 		this.operationLock = true;
 		let answer: BackgroundAnswer;
 		try {
@@ -330,6 +349,9 @@ export class ConnectionManager {
 		if (outOfBalance && type === "POPUP_DISCONNECT") {
 			this.callbacks.onOutOfBalance?.({ plan: outOfBalance, held: false });
 		}
+		if (clientLimit && type === "POPUP_DISCONNECT") {
+			this.callbacks.onClientLimit?.({ prompt: clientLimit, held: false });
+		}
 		this.callbacks.onProxyChange(null);
 		this.destroy();
 	}
@@ -345,6 +367,8 @@ export class ConnectionManager {
 				this.show("waiting");
 			} else if (held?.report === "out_of_balance") {
 				this.showOutOfBalance(held.plan ?? "free");
+			} else if (held?.report === "client_limit") {
+				this.showClientLimit(held.prompt ?? "remove_client");
 			} else {
 				this.show("connected");
 			}
@@ -361,6 +385,12 @@ export class ConnectionManager {
 		this.callbacks.onOutOfBalance?.({ plan, held: true });
 	}
 
+	private showClientLimit(prompt: ClientLimitPrompt): void {
+		this.clientLimitPrompt = prompt;
+		this.show("client_limit");
+		this.callbacks.onClientLimit?.({ prompt, held: true });
+	}
+
 	private showBlocked(control: ProxyControlRefusal, intent: boolean): void {
 		this.show("blocked");
 		this.callbacks.onBlocked?.({ control, intent });
@@ -371,6 +401,10 @@ export class ConnectionManager {
 		if (status !== "out_of_balance") {
 			if (this.outOfBalancePlan !== null) this.callbacks.onOutOfBalance?.(null);
 			this.outOfBalancePlan = null;
+		}
+		if (status !== "client_limit") {
+			if (this.clientLimitPrompt !== null) this.callbacks.onClientLimit?.(null);
+			this.clientLimitPrompt = null;
 		}
 		if (status !== "blocked" && this.status === "blocked") {
 			this.callbacks.onBlocked?.(null);
@@ -395,18 +429,24 @@ export class ConnectionManager {
 			this.controlChanged(parseView((message as { view?: unknown }).view));
 			return;
 		}
-		const { outcome, plan } = message as { outcome?: unknown; plan?: unknown };
-		this.showReport(outcome, parsePlan(plan));
+		const { outcome, plan, prompt } = message as { outcome?: unknown; plan?: unknown; prompt?: unknown };
+		this.showReport(outcome, parsePlan(plan), parseClientLimitPrompt(prompt));
 	}
 
-	private showReport(outcome: unknown, plan: OutOfBalancePlan | null): void {
+	private showReport(outcome: unknown, plan: OutOfBalancePlan | null, prompt: ClientLimitPrompt | null = null): void {
 		if (outcome === "unreachable" || outcome === "unanswered") {
 			this.show("waiting");
 			this.callbacks.onError(null);
 		} else if (outcome === "out_of_balance") {
 			this.showOutOfBalance(plan ?? "free");
 			this.callbacks.onError(null);
-		} else if (outcome === "healthy" && (this.status === "waiting" || this.status === "out_of_balance")) {
+		} else if (outcome === "client_limit") {
+			this.showClientLimit(prompt ?? "remove_client");
+			this.callbacks.onError(null);
+		} else if (
+			outcome === "healthy" &&
+			(this.status === "waiting" || this.status === "out_of_balance" || this.status === "client_limit")
+		) {
 			this.show("connected");
 			this.callbacks.onError(null);
 		} else if (outcome === "failing" && this.status === "out_of_balance") {

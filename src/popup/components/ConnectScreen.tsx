@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from "react";
 import { Screen } from "./Screen";
 import { IpInfoBanner } from "./IpInfoBanner";
 import { OutOfDataNotice } from "./OutOfDataNotice";
+import { ClientLimitNotice } from "./ClientLimitNotice";
 import { LowDataBanner, ProEndingBanner } from "./DataPlanBanners";
 import { TurnOnAlertsButton } from "./TurnOnAlerts";
 import {
@@ -71,6 +72,7 @@ export const ConnectScreen: React.FC = () => {
 		status,
 		error: connectionError,
 		outOfBalance,
+		clientLimit,
 		blocked,
 		connect,
 		disconnect,
@@ -108,9 +110,9 @@ export const ConnectScreen: React.FC = () => {
 	const outOfDataOffer = useOutOfDataOffer(outOfBalance?.plan === "free");
 
 	// what WebRTC is held to while the extension's proxy is set: connected,
-	// waiting for a provider, or out of data
+	// waiting for a provider, out of data, or at the device limit
 	const webRtcProtection = useWebRtcProtection(
-		status === "connected" || status === "waiting" || status === "out_of_balance",
+		status === "connected" || status === "waiting" || status === "out_of_balance" || status === "client_limit",
 	);
 
 	const [selectedLocation, setSelectedLocation] =
@@ -336,7 +338,10 @@ export const ConnectScreen: React.FC = () => {
 			await showLocation(location);
 
 			const isConnected =
-				status === "connected" || status === "waiting" || status === "out_of_balance";
+				status === "connected" ||
+				status === "waiting" ||
+				status === "out_of_balance" ||
+				status === "client_limit";
 
 			if (isConnected) {
 				try {
@@ -427,20 +432,29 @@ export const ConnectScreen: React.FC = () => {
 	// out of data the proxy stays set, as for any failure
 	// (utils/out-of-balance.ts); Disconnect is the user's
 	const isOutOfBalance = status === "out_of_balance";
+	// the network's device limit holds the proxy off (utils/proxy-health.ts):
+	// the proxy stays set, as for any failure, and the device-limit notice says
+	// why pages don't load; Disconnect is the user's
+	const isClientLimit = status === "client_limit";
 	const isBlocked = status === "blocked";
 	// the browser is set to the extension's proxy, so Disconnect takes it off;
 	// another extension holding the setting over the extension's own value is
 	// ended by a Disconnect too
 	const showsDisconnect =
-		isActive || isWaiting || isOutOfBalance || isConnecting || (isBlocked && blocked?.intent === true);
+		isActive ||
+		isWaiting ||
+		isOutOfBalance ||
+		isClientLimit ||
+		isConnecting ||
+		(isBlocked && blocked?.intent === true);
 	// a connect failed while the previous proxy stayed set: a location change
 	// that did not happen
-	const keptProxyError = (isActive || isWaiting || isOutOfBalance) && connectionError !== null;
+	const keptProxyError = (isActive || isWaiting || isOutOfBalance || isClientLimit) && connectionError !== null;
 	// Waiting, the previous proxy may not carry the browser anywhere (its client
 	// may even be gone: bridge/background.ts leaveGivenBackProxy), so the popup
 	// does not say the browser is still connected at the previous location: the
 	// waiting note says what holds
-	const keptLocationNote = keptProxyError && !isWaiting;
+	const keptLocationNote = keptProxyError && !isWaiting && !isClientLimit;
 	// While the extension's proxy is set, WebRTC is held to it
 	// (utils/privacy-settings.ts). When another extension or policy keeps the
 	// browser's WebRTC setting, or the browser has none, the popup says that
@@ -460,7 +474,9 @@ export const ConnectScreen: React.FC = () => {
 					? getMessage("conn_finding_providers")
 					: isOutOfBalance
 						? outOfBalanceTitle(getMessage, outOfBalance?.plan === "pro")
-						: isBlocked
+						: isClientLimit
+							? getMessage("client_limit_reached")
+							: isBlocked
 							? getMessage(
 									blocked?.control === "policy"
 										? "extension_status_proxy_policy"
@@ -583,6 +599,8 @@ export const ConnectScreen: React.FC = () => {
 						/>
 					)}
 
+					{clientLimit && <ClientLimitNotice alert={clientLimit} />}
+
 					{/* low data says nothing once the data is out: the alert above does */}
 					{dataPlanAlerts.lowData && !outOfBalance && <LowDataBanner alert={dataPlanAlerts.lowData} />}
 
@@ -599,7 +617,7 @@ export const ConnectScreen: React.FC = () => {
 						</div>
 					)}
 
-					{reachability.unreachable && !isWaiting && !isOutOfBalance && (
+					{reachability.unreachable && !isWaiting && !isOutOfBalance && !isClientLimit && (
 						<p className="mt-2 text-xs" style={{ color: "var(--ur-color-yellow-light)" }}>
 							{getMessage("extension_proxy_active_network_unreachable")}
 						</p>
@@ -712,7 +730,7 @@ export const ConnectScreen: React.FC = () => {
 							style={{
 								backgroundColor: isActive
 									? "var(--ur-color-green, #22c55e)"
-									: isConnecting || isWaiting || isOutOfBalance
+									: isConnecting || isWaiting || isOutOfBalance || isClientLimit
 										? "var(--ur-color-yellow-light, #fbbf24)"
 										: "var(--ur-color-gray, #6b7280)",
 							}}
