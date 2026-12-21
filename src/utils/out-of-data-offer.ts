@@ -15,9 +15,10 @@
 // data-plan-alerts.ts): the background runs it (OUT_OF_DATA_OFFER,
 // background/index.ts; utils/out-of-data-offer-issue.ts), so a popup that
 // closes as ur.io opens loses nothing. This module is what the two share.
-// Both open ur.io's Get Pro (GET_PRO_URL), which shows the welcome offer while
-// the network has an active one and the regular sheet with its trial
-// otherwise; it never issues an offer itself.
+// Both open ur.io's Get Pro (GET_PRO_URL, marked out_of_data so ur.io's
+// paywall.shown names the entry point: utils/get-pro-link.ts), which shows the
+// welcome offer while the network has an active one and the regular sheet with
+// its trial otherwise; it never issues an offer itself.
 //
 // The extension sends no client events (no other code of it does), so the
 // SPEC's upsell.out_of_data.* events are not sent from here.

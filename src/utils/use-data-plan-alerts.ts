@@ -13,7 +13,8 @@ import {
 	parseOutOfDataOffer,
 	type OutOfDataOffer,
 } from "./out-of-data-offer";
-import { BUY_DATA_URL, GET_PRO_URL } from "./out-of-balance";
+import { BUY_DATA_URL } from "./out-of-balance";
+import { GET_PRO_OUT_OF_DATA_URL } from "./get-pro-link";
 import { toggleSetting, type SettingToggleState } from "./setting-toggle";
 
 // The popup's side of the data and plan alerts (utils/data-plan-alerts.ts) and
@@ -78,15 +79,16 @@ function openInNewTab(url: string): void {
 /**
  * The low-data banner's Get Pro: asks the background to issue the welcome
  * offer (if the network was never issued one), waits for its answer for at
- * most `capMs`, then opens ur.io's Get Pro, so that its first visit shows an
- * offer issued now. The background finishes the call if the cap passes first.
+ * most `capMs`, then opens ur.io's Get Pro, marked out_of_data (utils/
+ * get-pro-link.ts), so that its first visit shows an offer issued now. The
+ * background finishes the call if the cap passes first.
  */
 export async function openProOfferAfterIssue(
 	capMs: number = OFFER_ISSUE_CAP_MS,
 	open: (url: string) => void = openInNewTab,
 ): Promise<void> {
 	await settledWithin(requestOutOfDataOffer(), capMs);
-	open(GET_PRO_URL);
+	open(GET_PRO_OUT_OF_DATA_URL);
 }
 
 /**

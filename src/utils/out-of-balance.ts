@@ -35,6 +35,8 @@ export const OUT_OF_DATA_BYTES = 1024 * 1024;
 // ur.io's Get Pro (the welcome offer while the network has an active one, else
 // the regular upgrade sheet with its 14-day trial) and its data packs. Through a proxy that holds the browser's traffic they do not
 // load, so the popup says to disconnect first (insufficient_balance_disconnect_first).
+// The popup's links open it marked with their paywall entry point
+// (utils/get-pro-link.ts).
 export const GET_PRO_URL = "https://ur.io/app/offer";
 export const BUY_DATA_URL = "https://ur.io/buy-data";
 

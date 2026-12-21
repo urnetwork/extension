@@ -1,6 +1,6 @@
 import React, { useState } from "react";
 import { getMessage, uiLanguage } from "@/utils/i18n";
-import { GET_PRO_URL } from "@/utils/out-of-balance";
+import { GET_PRO_OUT_OF_DATA_URL, GET_PRO_RENEW_URL } from "@/utils/get-pro-link";
 import {
 	closeDataPlanBanner,
 	lowDataBody,
@@ -67,7 +67,7 @@ export const LowDataBanner: React.FC<{ alert: LowDataAlert }> = ({ alert }) => {
 			<div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1">
 				<a
 					className={linkClass}
-					href={GET_PRO_URL}
+					href={GET_PRO_OUT_OF_DATA_URL}
 					target="_blank"
 					rel="noopener noreferrer"
 					aria-busy={opening ? true : undefined}
@@ -103,7 +103,7 @@ export const ProEndingBanner: React.FC<{ alert: ProEndingAlert }> = ({ alert }) 
 			/>
 			<span className="text-xs">{getMessage("pro_ending_body")}</span>
 			<div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1">
-				<a className={linkClass} href={proEndingRenewUrl(alert, GET_PRO_URL)} target="_blank" rel="noopener noreferrer">
+				<a className={linkClass} href={proEndingRenewUrl(alert, GET_PRO_RENEW_URL)} target="_blank" rel="noopener noreferrer">
 					{getMessage("crypto_term_renew")}
 				</a>
 			</div>
