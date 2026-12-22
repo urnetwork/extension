@@ -124,7 +124,15 @@ import { proxyManager, type ProxyConfig } from "../utils/proxy-manager";
 import { PROXY_CONTROL_REFUSALS, isControlRefusal, type ProxyView } from "../utils/proxy-control";
 import { chromeStorageAdapter } from "../utils/storage-adapter";
 import { BRIDGE_CAPABILITIES, BRIDGE_PORT_NAME, type PortRequestFrame } from "./protocol";
-import { activeProxyClientIds, authNetworkClient, networkProxyList, proOffer, removeNetworkClient } from "./api";
+import {
+	WELCOME_OFFER_REFUSED,
+	activeProxyClientIds,
+	authNetworkClient,
+	issueWelcomeOffer,
+	networkProxyList,
+	proOffer,
+	removeNetworkClient,
+} from "./api";
 import { buildAuthParams } from "../utils/auth-params";
 import { parseJwtClaims } from "../utils/jwt-claims";
 import { createSignInCode, networkTokenRenewalTime, renewNetworkToken } from "@urnetwork/sdk/client";
@@ -186,8 +194,12 @@ import {
 	reportProxyUnreachable,
 } from "../utils/proxy-health";
 import {
+	PRO_STEP_OFFER_SURFACE,
+	asksForWelcomeOffer,
 	forgetProPurchase,
 	isProTabOf,
+	keptProPurchase,
+	noteWelcomeOfferAsked,
 	openProTab,
 	proTabClosed,
 	reportProPurchase,
@@ -881,8 +893,72 @@ async function ensureHostedProxiesRead(): Promise<void> {
 
 // ---- the Pro step's purchase (utils/pro-step.ts) -----------------------------
 
+// The reads of the price that were started. Only the newest one is kept: an
+// older one can end after it, and know nothing of an offer issued meanwhile.
+let priceReads = 0;
+
+// What a year of Pro costs the network now, kept for the popup to show.
+async function readProPrice(jwt: string, networkId: string | null): Promise<void> {
+	const turn = ++priceReads;
+	// a price that does not come back is not said: an older one can be wrong
+	const offer = await proOffer(jwt, Date.now()).catch(() => null);
+	if (turn !== priceReads) return;
+	// read again: an answer that came meanwhile stands
+	const kept = await keptHostedProxies(networkId);
+	if (kept) {
+		await keepHostedProxies(networkId, { prompt: kept.prompt, endTime: kept.endTime }, offer);
+	}
+}
+
+// the welcome offer that is being asked for: a second popup shares it
+let offering: Promise<void> | null = null;
+
+/**
+ * The Pro step is in the user's view with something to sell: the network is
+ * issued its welcome offer (utils/pro-step.ts), if it never had one, and the
+ * price is read again. Once for each network, and nothing while a purchase is
+ * waited for. An offer that is refused, or an answer that does not come, is the
+ * regular price, and never in the way of the step. Never rejects.
+ */
+export function proStepShownForPopup(): Promise<void> {
+	if (!offering) {
+		offering = offerWelcome()
+			.catch((err) => {
+				console.error("Failed to ask for the welcome offer:", err);
+			})
+			.finally(() => {
+				offering = null;
+			});
+	}
+	return offering;
+}
+
+async function offerWelcome(): Promise<void> {
+	const jwt = await getJwt();
+	const networkId = jwtNetworkId(jwt);
+	const now = Date.now();
+	if (!jwt || !networkId || !(await keptHostedProxies(networkId))) return;
+	if ((await keptProPurchase(networkId, now)) || !(await asksForWelcomeOffer(networkId, now))) return;
+	// a price that is being read is from before the offer
+	priceReads++;
+	const answer = await issueWelcomeOffer(jwt, PRO_STEP_OFFER_SURFACE).catch(() => null);
+	// not for a network the extension has left meanwhile
+	if (answer && jwtNetworkId(await getJwt()) === networkId) {
+		await noteWelcomeOfferAsked(networkId, answer.state === WELCOME_OFFER_REFUSED, now);
+	}
+	await readProPrice(jwt, networkId);
+}
+
+// how long a click on the step's button waits for the offer that is being
+// issued: ur.io reads the price once as it loads, and then shows the one the
+// step was about to show
+const OFFER_BEFORE_TAB_MS = 2_000;
+
 /** The Pro step's button: opens ur.io to pay, or brings back its tab. False when no tab shows it. */
 export async function openProForPopup(resume: boolean): Promise<boolean> {
+	if (offering) {
+		await Promise.race([offering, new Promise((resolve) => setTimeout(resolve, OFFER_BEFORE_TAB_MS))]);
+	}
 	const networkId = jwtNetworkId(await getJwt());
 	if (!networkId || !(await openProTab(networkId, resume, Date.now()))) {
 		return false;
@@ -995,13 +1071,7 @@ export async function hostedProxiesForPopup(onRead: (read: boolean) => void = ()
 	}
 	await refreshHostedProxies(onRead);
 	if (await keptHostedProxies(networkId)) {
-		// a price that does not come back is not said: an older one can be wrong
-		const offer = await proOffer(jwt, Date.now()).catch(() => null);
-		// read again: an answer that came meanwhile stands
-		const kept = await keptHostedProxies(networkId);
-		if (kept) {
-			await keepHostedProxies(networkId, { prompt: kept.prompt, endTime: kept.endTime }, offer);
-		}
+		await readProPrice(jwt, networkId);
 	}
 }
 

@@ -28,11 +28,12 @@ import {
 	migrateLegacyMultiIp,
 	migrateToOwnSignIn,
 	openProForPopup,
+	proStepShownForPopup,
 	proxyViewForPopup,
 	signInWithCode,
 } from "../bridge/background";
 import { HOSTED_PROXIES_MESSAGE, tellHostedProxiesEnded } from "../utils/hosted-proxies";
-import { OPEN_PRO_MESSAGE } from "../utils/pro-step";
+import { OPEN_PRO_MESSAGE, PRO_STEP_SHOWN_MESSAGE } from "../utils/pro-step";
 import type { ConnectLocation } from "../utils/sdk-types";
 import { initDeviceRpcBridge } from "../bridge/device-rpc";
 import { startSsoFlow } from "../utils/sso";
@@ -421,6 +422,13 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
 			console.error("Failed to read the hosted proxies:", err);
 			sendResponse({ success: false, read: false });
 		});
+		return true;
+	}
+
+	// The Pro step is in the user's view: the network's welcome offer starts now
+	// (utils/pro-step.ts). The popup hears of the price from storage.
+	if (message.type === PRO_STEP_SHOWN_MESSAGE) {
+		void proStepShownForPopup().then(() => sendResponse({ success: true }));
 		return true;
 	}
 

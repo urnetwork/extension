@@ -37,6 +37,8 @@ import {
 /** How long the popup waits for the plan before it counts the read as failed. */
 export const HOSTED_PROXIES_READ_DEADLINE_MS = 3_000;
 
+const MAX_TIMEOUT_MS = 2 ** 31 - 1;
+
 const KEYS = [
 	STORAGE_KEY_HOSTED_PROXIES,
 	STORAGE_KEY_HOSTED_PROXIES_ENDED,
@@ -89,6 +91,7 @@ export function watchHostedProxies(
 	let shows = 0;
 	let deadline: ReturnType<typeof setTimeout> | undefined;
 	let nextAsk: ReturnType<typeof setTimeout> | undefined;
+	let offerEnd: ReturnType<typeof setTimeout> | undefined;
 
 	const markSeen = () => {
 		if (view.ended && visible()) hostedProxiesEndedSeen().catch(() => {});
@@ -104,6 +107,7 @@ export function watchHostedProxies(
 				onState({ view, settling, opened });
 				markSeen();
 				askLater();
+				showAtOfferEnd();
 			},
 			() => {
 				// unread: nothing is said that is not known
@@ -158,6 +162,14 @@ export function watchHostedProxies(
 		}
 	};
 
+	// the welcome offer ends while the step is open: the regular price from then
+	// on. A timer later than the browser can hold fires at once, so it is not set
+	const showAtOfferEnd = () => {
+		clearTimeout(offerEnd);
+		const left = (view.offer?.offerEndTime ?? 0) - Date.now();
+		if (0 < left && left <= MAX_TIMEOUT_MS) offerEnd = setTimeout(show, left);
+	};
+
 	const onStorageChanged = (changes: Record<string, chrome.storage.StorageChange>, area: string) => {
 		if (area === "local" && KEYS.some((key) => key in changes)) show();
 	};
@@ -193,6 +205,7 @@ export function watchHostedProxies(
 			stopped = true;
 			clearTimeout(deadline);
 			clearTimeout(nextAsk);
+			clearTimeout(offerEnd);
 			chrome.storage.onChanged.removeListener(onStorageChanged);
 			chrome.runtime.onMessage.removeListener(onMessage);
 			document.removeEventListener("visibilitychange", onVisibilityChange);

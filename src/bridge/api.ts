@@ -244,24 +244,29 @@ function cryptoTermReading(term: OpenAPI.CryptoTerm | undefined): CryptoTermRead
 
 // The welcome offer as POST /onboarding/offer/issue answers it: its state at
 // the server's now (active, redeemed or expired), its percent off the first
-// year, and when it expires, ms.
+// year, and when it expires, ms. WELCOME_OFFER_REFUSED is the state of a network
+// that was issued none.
 export type WelcomeOfferReading = { state: string; percentOff: number; expiresAt: number };
+
+export const WELCOME_OFFER_REFUSED = "refused";
 
 // Issues the network's welcome offer from `surface`, or reads the one it was
 // issued before: the call is idempotent, issues once per network, and never
 // issues an expired offer again (server controller/onboarding_controller.go).
-// Null when it was refused (the in-app holdout, the offer turned off, a server
-// that does not know the surface: "Unknown surface.") or did not come back.
+// WELCOME_OFFER_REFUSED when the server issues none (the in-app holdout, its
+// other rules, the offer turned off, a server that does not know the surface:
+// "Unknown surface."). Null when no answer came back.
 export async function issueWelcomeOffer(byJwt: string, surface: string): Promise<WelcomeOfferReading | null> {
 	try {
 		// the generated args type lists the surfaces of the spec it was made from;
-		// out_of_data is newer (SPEC.md, server contract 1)
+		// out_of_data (SPEC.md, server contract 1) and extension are newer
 		const result = await extensionApiClient().onboardingOfferIssue(
 			{ surface } as unknown as OpenAPI.OnboardingOfferIssueArgs,
 			{ token: byJwt },
 		);
+		if (result?.error) return { state: WELCOME_OFFER_REFUSED, percentOff: 0, expiresAt: 0 };
 		const offer = result?.offer;
-		if (result?.error || !offer) return null;
+		if (!offer) return null;
 		const expiresAt = Date.parse(offer.expires_at);
 		const percentOff = Number(offer.percent_off);
 		return {

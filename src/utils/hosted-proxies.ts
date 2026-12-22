@@ -65,6 +65,7 @@ import {
 	HOSTED_PROXIES_PROMPT_PRO_REQUIRED,
 	hostedProxiesStatusFor,
 	hostedProxiesStatusForRefusal,
+	proOfferAt,
 	proPurchaseFrom,
 	proStepFor,
 	type HostedProxiesList,
@@ -169,16 +170,24 @@ export function hostedProxiesInQuestion(reading: HostedProxiesReading | null, no
 
 // ── what the server last said ────────────────────────────────────────────────
 
+const OFFER_BUTTONS: readonly unknown[] = [
+	"start_free_trial",
+	"get_pro",
+	"offer_cta_start_trial_percent_off",
+] satisfies ProOffer["buttonKey"][];
+
 function parseOffer(value: unknown): ProOffer | null {
 	const offer = value as Partial<ProOffer> | null | undefined;
 	return typeof offer === "object" &&
 		offer !== null &&
 		typeof offer.yearlyPrice === "number" &&
 		typeof offer.firstYearPrice === "number" &&
+		typeof offer.percentOff === "number" &&
+		typeof offer.offerEndTime === "number" &&
 		typeof offer.trialDays === "number" &&
 		typeof offer.currency === "string" &&
 		typeof offer.termsKey === "string" &&
-		(offer.buttonKey === "start_free_trial" || offer.buttonKey === "get_pro")
+		OFFER_BUTTONS.includes(offer.buttonKey)
 		? (offer as ProOffer)
 		: null;
 }
@@ -379,7 +388,8 @@ export type HostedProxiesView = {
 	proRequired: boolean;
 	// the extension took the proxy off for it, so the browser connects directly
 	ended: boolean;
-	// what a year of Pro costs, null when it is not known
+	// what a year of Pro costs now, null when it is not known: with the welcome
+	// offer until its end, and at the regular price from then on
 	offer: ProOffer | null;
 	// until when the network's proxy works without Pro, ms; 0 for no such date
 	endTime: number;
@@ -459,7 +469,7 @@ export async function hostedProxiesView(
 		}),
 		proRequired,
 		ended: proRequired && ended?.networkId === networkId,
-		offer: kept.offer,
+		offer: kept.offer && proOfferAt(kept.offer, now),
 		endTime,
 		graceEndTime: 0 < endTime && !closed ? endTime : null,
 		networkId,

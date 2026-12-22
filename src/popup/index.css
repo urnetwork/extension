@@ -112,7 +112,7 @@ a:hover {
 	display: flex;
 	flex-direction: column;
 	align-items: center;
-	padding: 24px 32px 16px;
+	padding: 16px 32px 12px;
 	background: var(--pro-step-surface);
 	color: var(--pro-step-text);
 	font-size: 14px;
@@ -132,19 +132,19 @@ a:hover {
 
 .pro-step-body {
 	width: 100%;
-	max-width: 400px;
+	max-width: 520px;
 	margin: auto 0;
 	display: flex;
 	flex-direction: column;
-	gap: 12px;
+	gap: 10px;
 	text-align: center;
 }
 
 .pro-step-logo {
-	width: 40px;
-	height: 40px;
+	width: 32px;
+	height: 32px;
 	margin: 0 auto;
-	border-radius: 10px;
+	border-radius: 8px;
 }
 
 .pro-step h1 {
@@ -156,21 +156,40 @@ a:hover {
 }
 
 .pro-step p {
-	margin: 6px 0 0;
+	margin: 4px 0 0;
 	color: var(--pro-step-quiet);
 }
 
 .pro-step-terms {
-	padding: 12px;
+	padding: 10px 12px;
 	border-radius: 12px;
 	background: var(--pro-step-raised);
 	font-size: 13px;
+	line-height: 1.4;
 }
 
+/* what is billed stands out most; the offer above it is second */
 .pro-step .pro-step-price {
 	margin-top: 0;
+	font-size: 14px;
 	font-weight: 600;
 	color: var(--pro-step-text);
+}
+
+.pro-step-offer {
+	margin-bottom: 4px;
+}
+
+.pro-step .pro-step-offer p {
+	margin: 0;
+	font-size: 12px;
+}
+
+.pro-step-offer h2 {
+	margin: 0;
+	font-size: 14px;
+	font-weight: 500;
+	line-height: 1.35;
 }
 
 .pro-step .pro-step-note {
@@ -208,8 +227,8 @@ a:hover {
 
 .pro-step-foot {
 	width: 100%;
-	max-width: 520px;
-	padding-top: 12px;
+	max-width: 560px;
+	padding-top: 8px;
 	font-size: 12px;
 	text-align: center;
 }
@@ -220,6 +239,6 @@ a:hover {
 	align-items: center;
 	justify-content: center;
 	gap: 4px 12px;
-	margin-top: 8px;
+	margin-top: 4px;
 	color: var(--pro-step-quiet);
 }

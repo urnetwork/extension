@@ -30,6 +30,8 @@ export function proxies(hosted?: "included" | "grace" | "pro_required", clientId
 export const TRIAL_OFFER: ProOffer = {
 	yearlyPrice: 48,
 	firstYearPrice: 0,
+	percentOff: 0,
+	offerEndTime: 0,
 	currency: "USD",
 	trialDays: 9,
 	buttonKey: "start_free_trial",
@@ -43,6 +45,18 @@ export const PLAIN_OFFER: ProOffer = {
 	buttonKey: "get_pro",
 	termsKey: "plan_terms_yearly_billed_today",
 };
+
+/** The same with the welcome offer until `end`. */
+export function welcomeOffer(end: number): ProOffer {
+	return {
+		...TRIAL_OFFER,
+		firstYearPrice: 36,
+		percentOff: 25,
+		offerEndTime: end,
+		buttonKey: "offer_cta_start_trial_percent_off",
+		termsKey: "offer_terms_first_year",
+	};
+}
 
 export const REFUSAL_MESSAGE = "Hosted proxies, including the browser extension, are part of Pro.";
 

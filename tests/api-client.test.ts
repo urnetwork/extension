@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { installChromeMock } from "./chrome-mock";
 import {
 	authNetworkClient,
+	issueWelcomeOffer,
 	networkProxyList,
 	proOffer,
 	proxyClientLimit,
@@ -242,12 +243,37 @@ describe("bridge networkProxyList", () => {
 	});
 });
 
+describe("bridge issueWelcomeOffer", () => {
+	const END = Date.UTC(2030, 0, 20);
+	const offer = { state: "active", percent_off: 25, expires_at: new Date(END).toISOString() };
+
+	it("asks once, as the network, with where it is shown, and reads the offer as it stands", async () => {
+		const calls = stubFetch(() => json(200, { offer }));
+		expect(await issueWelcomeOffer("network.jwt", "extension")).toEqual({ state: "active", percentOff: 25, expiresAt: END });
+		expect(calls.map((call) => [call.method, call.url, call.headers.get("Authorization"), call.body])).toEqual([
+			["POST", "https://api.bringyour.com/onboarding/offer/issue", "Bearer network.jwt", { surface: "extension" }],
+		]);
+	});
+
+	it("tells a refusal from an answer that did not come", async () => {
+		for (const message of ["The welcome offer is not available.", "Unknown surface."]) {
+			stubFetch(() => json(200, { error: { message } }));
+			expect(await issueWelcomeOffer("jwt", "extension"), message).toMatchObject({ state: "refused" });
+		}
+		for (const lost of [() => json(429, {}), () => json(500, {}), () => json(200, {})]) {
+			stubFetch(lost);
+			expect(await issueWelcomeOffer("jwt", "extension")).toBeNull();
+		}
+	});
+});
+
 describe("bridge proOffer", () => {
 	const NOW = Date.UTC(2030, 0, 15);
 	const PRICES = { currency: "USD", yearly_usd: 48, yearly_trial_days: 9, offer_eligible: false };
 	const WELCOME = {
 		state: "active",
 		expires_at: new Date(NOW + 1000).toISOString(),
+		percent_off: 25,
 		first_year_usd: 36,
 	};
 
@@ -262,11 +288,21 @@ describe("bridge proOffer", () => {
 	it("while checkout applies the welcome offer, the first year's price comes from the balance", async () => {
 		const eligible = { ...PRICES, offer_eligible: true };
 		stubFetch(({ url }) => json(200, url.includes("/stripe/prices") ? eligible : { onboarding_offer: WELCOME }));
-		expect(await proOffer("jwt", NOW)).toMatchObject({ firstYearPrice: 36, termsKey: "offer_terms_first_year" });
+		expect(await proOffer("jwt", NOW)).toMatchObject({
+			firstYearPrice: 36,
+			percentOff: 25,
+			offerEndTime: NOW + 1000,
+			termsKey: "offer_terms_first_year",
+		});
 
 		// a balance that does not come back: no price is said, and Pro is offered all the same
 		stubFetch(({ url }) => (url.includes("/stripe/prices") ? json(200, eligible) : json(500, {})));
 		expect(await proOffer("jwt", NOW)).toMatchObject({ termsKey: "", buttonKey: "start_free_trial" });
+	});
+
+	it("an offer the balance still has, which checkout does not apply, is the regular price", async () => {
+		stubFetch(({ url }) => json(200, url.includes("/stripe/prices") ? PRICES : { onboarding_offer: WELCOME }));
+		expect(await proOffer("jwt", NOW)).toMatchObject({ firstYearPrice: 0, percentOff: 0, termsKey: "plan_terms_yearly" });
 	});
 
 	it("null when the prices do not come back", async () => {

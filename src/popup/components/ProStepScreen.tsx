@@ -13,7 +13,7 @@ import {
 import { getMessage, uiLanguage } from "@/utils/i18n";
 import { formatEndDate } from "@/utils/data-plan-alerts";
 import { fillPlaceholders } from "@/utils/out-of-balance";
-import { FREE_APP_URL } from "@/utils/pro-step";
+import { FREE_APP_URL, watchProStepShown } from "@/utils/pro-step";
 import type { HostedProxiesView } from "@/utils/hosted-proxies";
 import { Screen } from "./Screen";
 
@@ -22,6 +22,11 @@ import { Screen } from "./Screen";
 // error. It sells with one button, which opens ur.io in a tab; there is no
 // price, trial length or date in it that the server did not send, and no card
 // field. While a purchase is waited for it has no such button at all.
+//
+// The welcome offer is the one every app shows, in the same words and order: the
+// offer, the first year's price and what follows it, when the offer ends as a
+// date and time with no countdown, and the button. Without an offer none of it
+// is there.
 
 type Props = {
 	view: HostedProxiesView;
@@ -52,17 +57,40 @@ function words(step: ProStepName, view: HostedProxiesView): { title: string; bod
 	}
 }
 
-// What it costs and when, before the button: the trial, what comes after it,
-// and how to cancel, in the server's numbers. Digits are Western in every
-// language, as the popup's other numbers are.
+// digits are Western in every language, as the popup's other numbers are
+const numberLocale = () => `${uiLanguage()}-u-nu-latn`;
+
+// a text that says the welcome offer's percent
+const withPercent = (key: string, offer: ProOffer) =>
+	fillPlaceholders(getMessage(key), { percent: String(offer.percentOff) });
+
+// when the welcome offer ends, in the user's time zone
+const offerEnd = (offer: ProOffer) =>
+	new Intl.DateTimeFormat(numberLocale(), { dateStyle: "medium", timeStyle: "short" }).format(
+		new Date(offer.offerEndTime),
+	);
+
+// What it costs and when, before the button: the welcome offer, the trial, what
+// comes after it, and how to cancel, in the server's numbers.
 const OfferTerms: React.FC<{ offer: ProOffer | null }> = ({ offer }) => {
 	const terms =
 		offer && offer.termsKey !== ""
-			? fillPlaceholders(getMessage(offer.termsKey), proOfferTermsValues(offer, `${uiLanguage()}-u-nu-latn`))
+			? fillPlaceholders(getMessage(offer.termsKey), proOfferTermsValues(offer, numberLocale()))
 			: getMessage("extension_pro_price_on_site");
 	return (
 		<div className="pro-step-terms" data-testid="pro-step-terms">
+			{offer !== null && 0 < offer.percentOff && (
+				<div className="pro-step-offer" data-testid="pro-step-offer">
+					<p>{getMessage("welcome_offer_eyebrow")}</p>
+					<h2>{withPercent("offer_percent_off_first_year", offer)}</h2>
+				</div>
+			)}
 			<p className="pro-step-price">{terms}</p>
+			{offer !== null && 0 < offer.offerEndTime && (
+				<p data-testid="pro-step-offer-end">
+					{fillPlaceholders(getMessage("offer_available_until"), { date: offerEnd(offer) })}
+				</p>
+			)}
 			{offer !== null && 0 < offer.trialDays && (
 				<p data-testid="pro-step-cancel">
 					{fillPlaceholders(getMessage("extension_pro_trial_cancel"), { address: PRO_CANCEL_ADDRESS })}
@@ -80,6 +108,8 @@ export const ProStepScreen: React.FC<Props> = ({ view, onPay, onNotPaid, onNotNo
 	useEffect(() => {
 		heading.current?.focus();
 	}, [step.step]);
+	// the welcome offer is issued once this is in the user's view
+	useEffect(() => (step.sells ? watchProStepShown() : undefined), [step.sells]);
 
 	return (
 		<Screen>
@@ -104,7 +134,7 @@ export const ProStepScreen: React.FC<Props> = ({ view, onPay, onNotPaid, onNotNo
 						<>
 							<OfferTerms offer={offer} />
 							<UrButton fullWidth onClick={() => onPay(false)}>
-								<UrText>{getMessage(offer?.buttonKey ?? "get_pro")}</UrText>
+								<UrText>{offer ? withPercent(offer.buttonKey, offer) : getMessage("get_pro")}</UrText>
 							</UrButton>
 							{networkName !== "" && (
 								<p className="pro-step-note">

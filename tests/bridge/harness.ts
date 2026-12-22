@@ -208,6 +208,7 @@ export async function createBridgeHarness(): Promise<BridgeHarness> {
 	const subscriptionWindows = vi.fn(async (): Promise<unknown[] | null> => null);
 	const issueWelcomeOffer = vi.fn(async (): Promise<unknown | null> => null);
 	vi.doMock("../../src/bridge/api", () => ({
+		WELCOME_OFFER_REFUSED: "refused",
 		authNetworkClient,
 		removeNetworkClient,
 		activeProxyClientIds,

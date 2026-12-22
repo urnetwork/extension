@@ -68,7 +68,7 @@ import {
 	NO_PRO_STEP,
 	type HostedProxiesView,
 } from "../src/utils/hosted-proxies";
-import { PLAIN_OFFER, TRIAL_OFFER } from "./hosted-proxies-fixtures";
+import { PLAIN_OFFER, TRIAL_OFFER, welcomeOffer } from "./hosted-proxies-fixtures";
 
 const LIMIT =
 	"Your plan's limit of 5 active proxies is reached. Remove a proxy to create another, or upgrade to UR Pro for more.";
@@ -399,14 +399,49 @@ describe("popup connect screen", () => {
 			expect(html).not.toMatch(/\{\w+\}/);
 		});
 
-		it("the welcome offer's first year, with and without a trial", () => {
-			hosted.view = { ...proRequired, offer: { ...TRIAL_OFFER, firstYearPrice: 36, termsKey: "offer_terms_first_year" } };
-			expect(render()).toContain("9 days free, then $36 for your first year, then $48/year. Cancel anytime.");
+		it("the welcome offer, in the words and the order of every other surface, with its end as a date and time", () => {
+			hosted.view = { ...proRequired, offer: welcomeOffer(end) };
+			const html = render();
+			const order = [
+				"Welcome offer",
+				"25% off your first year",
+				"9 days free, then $36 for your first year, then $48/year. Cancel anytime.",
+				'data-testid="pro-step-offer-end"',
+				"Start free trial with 25% off your first year",
+			].map((text) => html.indexOf(text));
+			expect(Math.min(...order)).toBeGreaterThan(0);
+			expect(order).toEqual([...order].sort((a, b) => a - b));
+			expect(html).toMatch(/Available until [^<]*2030[^<]*\d:\d\d/);
+			expect(buttons(html)).toEqual(["Start free trial with 25% off your first year"]);
+			expect(html).not.toMatch(/\{\w+\}/);
+			// one trial is offered, not two
+			expect(html).not.toMatch(/months? (of Pro )?free/i);
+		});
+
+		it("the welcome offer without a trial, and one whose percent is not known", () => {
 			hosted.view = {
 				...proRequired,
-				offer: { ...PLAIN_OFFER, firstYearPrice: 36, termsKey: "plan_terms_first_year_price" },
+				offer: { ...welcomeOffer(end), trialDays: 0, buttonKey: "get_pro", termsKey: "plan_terms_first_year_price" },
 			};
-			expect(render()).toContain("$36 for your first year, then $48/year. Cancel anytime.");
+			let html = render();
+			expect(html).toContain("$36 for your first year, then $48/year. Cancel anytime.");
+			expect(html).toContain("25% off your first year");
+			expect(buttons(html)).toEqual(["Get Pro"]);
+
+			hosted.view = { ...proRequired, offer: { ...welcomeOffer(end), percentOff: 0, buttonKey: "start_free_trial" } };
+			html = render();
+			expect(html).toContain("then $36 for your first year");
+			expect(html).not.toContain("% off");
+		});
+
+		it("without the welcome offer: not a word of one", () => {
+			for (const offer of [TRIAL_OFFER, PLAIN_OFFER, null]) {
+				hosted.view = { ...proRequired, offer };
+				const html = render();
+				expect(html).not.toContain('data-testid="pro-step-offer"');
+				expect(html).not.toContain('data-testid="pro-step-offer-end"');
+				expect(html).not.toContain("your first year");
+			}
 		});
 
 		it("no trial from the server: Get Pro, and not a word of a trial", () => {
@@ -508,13 +543,16 @@ describe("popup connect screen", () => {
 
 		it("in the browser's language", () => {
 			mock.setLocale("de");
-			hosted.view = { ...proRequired, ended: true };
+			hosted.view = { ...proRequired, ended: true, offer: welcomeOffer(end) };
 			const html = render();
+			for (const key of ["offer_percent_off_first_year", "offer_cta_start_trial_percent_off"]) {
+				expect(html, key).toContain(message(key, "de").replace("{percent}", "25"));
+			}
 			for (const key of [
 				"extension_pro_required",
 				"extension_traffic_direct_now",
 				"pro_benefits_with_extension",
-				"start_free_trial",
+				"welcome_offer_eyebrow",
 				"switch_account",
 				"sign_out",
 				"site_connect_free_app_title",

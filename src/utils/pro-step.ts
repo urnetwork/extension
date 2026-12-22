@@ -14,6 +14,16 @@
 //   code goes only to the tab this extension opened for it, once, and is never
 //   in an address, which web servers log and browsers remember. The tab's id is
 //   kept in session storage: a browser that restarted gives the id to another.
+//
+// The step offers the welcome offer, the one a network has in every app and on
+// ur.io: the server issues it once, for a few days, and never again. So its time
+// starts with the step in the user's view, and with nothing less: not with a
+// popup that opens to something else, a read by the background, the small
+// notice, or a page in a tab nobody looks at. The step says that it is in view
+// (watchProStepShown), and the background issues the offer from there and reads
+// the price again (bridge/background.ts proStepShownForPopup). A network that
+// was issued the offer elsewhere is answered that one, with its own end.
+// Checkout applies it by itself.
 import {
 	proPurchaseFrom,
 	proPurchaseReported,
@@ -41,9 +51,21 @@ export const STORAGE_KEY_PRO_PURCHASE = "pro_purchase";
 export const STORAGE_KEY_PRO_STEP_NOT_NOW = "pro_step_not_now";
 // session storage: the tab opened for the purchase (ProTab)
 export const STORAGE_KEY_PRO_TAB = "pro_tab";
+// what the server answered when the step asked for the welcome offer
+// (WelcomeOfferAsked)
+export const STORAGE_KEY_WELCOME_OFFER_ASKED = "welcome_offer_asked";
 
 // the popup's button: open ur.io to pay, or bring its tab back (`resume`)
 export const OPEN_PRO_MESSAGE = "OPEN_PRO";
+// the popup's word that the step is in the user's view with something to sell
+export const PRO_STEP_SHOWN_MESSAGE = "PRO_STEP_SHOWN";
+
+// where the welcome offer is issued, for the server's record
+export const PRO_STEP_OFFER_SURFACE = "extension";
+
+// a refused offer is asked for again after this: the rules on the server can
+// change, and the calls from one address are limited
+const WELCOME_OFFER_ASK_AGAIN_MS = 24 * 60 * MINUTE_MS;
 
 // how long after it opened the tab may ask for its sign-in code
 export const PRO_TAB_SIGN_IN_MS = 10 * MINUTE_MS;
@@ -87,6 +109,45 @@ export function proPurchaseReadDelay(purchase: ProPurchase, now: number): number
 	const waited = now - Math.max(purchase.openedAt, purchase.reportedAt);
 	if (waited < 10 * MINUTE_MS) return MINUTE_MS;
 	return waited < 60 * MINUTE_MS ? 5 * MINUTE_MS : 60 * MINUTE_MS;
+}
+
+// ── the welcome offer ────────────────────────────────────────────────────────
+
+type WelcomeOfferAsked = {
+	networkId: string;
+	// when the server refused it, ms; 0 for a network that has its offer,
+	// running or over: there is no other to ask for
+	refusedAt: number;
+};
+
+/** Whether the step in view asks the server for `networkId`'s welcome offer. */
+export async function asksForWelcomeOffer(networkId: string, now: number): Promise<boolean> {
+	const stored = await chrome.storage.local.get(STORAGE_KEY_WELCOME_OFFER_ASKED);
+	const asked = stored[STORAGE_KEY_WELCOME_OFFER_ASKED] as Partial<WelcomeOfferAsked> | null | undefined;
+	if (typeof asked !== "object" || asked === null || asked.networkId !== networkId) return true;
+	if (typeof asked.refusedAt !== "number") return true;
+	// a clock that was set back asks again
+	return asked.refusedAt !== 0 && WELCOME_OFFER_ASK_AGAIN_MS <= Math.abs(now - asked.refusedAt);
+}
+
+/** The server answered for `networkId`: it has its offer, or was `refused` one. */
+export async function noteWelcomeOfferAsked(networkId: string, refused: boolean, now: number): Promise<void> {
+	const asked: WelcomeOfferAsked = { networkId, refusedAt: refused ? now : 0 };
+	await chrome.storage.local.set({ [STORAGE_KEY_WELCOME_OFFER_ASKED]: asked });
+}
+
+/**
+ * The popup's side, for as long as the step shows with something to sell: tells
+ * the background each time it is in the user's view. Returns its end.
+ */
+export function watchProStepShown(): () => void {
+	const tell = () => {
+		if (document.visibilityState !== "visible") return;
+		chrome.runtime.sendMessage({ type: PRO_STEP_SHOWN_MESSAGE }).catch(() => {});
+	};
+	document.addEventListener("visibilitychange", tell);
+	tell();
+	return () => document.removeEventListener("visibilitychange", tell);
 }
 
 // ── "Not now" ────────────────────────────────────────────────────────────────
@@ -224,6 +285,10 @@ export function proTabClosed(tabId: number): Promise<void> {
 
 /** Everything kept here belongs to the identity that is ending. */
 export async function forgetProStep(): Promise<void> {
-	await chrome.storage.local.remove([STORAGE_KEY_PRO_PURCHASE, STORAGE_KEY_PRO_STEP_NOT_NOW]);
+	await chrome.storage.local.remove([
+		STORAGE_KEY_PRO_PURCHASE,
+		STORAGE_KEY_PRO_STEP_NOT_NOW,
+		STORAGE_KEY_WELCOME_OFFER_ASKED,
+	]);
 	await withTab(forgetTab);
 }

@@ -6,7 +6,9 @@
 // - a plan that could not be read keeps nobody from Connect;
 // - a payment that arrives late never leads to a second purchase;
 // - the extension's sign-in is given to the tab it opened itself, once, and to
-//   no other page.
+//   no other page;
+// - the welcome offer's time starts with the step in the user's view, and with
+//   nothing less.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createBridgeHarness, NETWORK_ID, OTHER_NETWORK_ID, type BridgeHarness, type FakePort } from "./bridge/harness";
 import { networkToken, noAnswer, serveApi, type ApiRoute, type FakeApi } from "./bridge/fake-api";
@@ -21,11 +23,12 @@ import {
 	provisioned,
 	proxies,
 	settle,
+	welcomeOffer,
 	type BrowserUi,
 } from "./hosted-proxies-fixtures";
 import { watchHostedProxies, type HostedProxiesState, type HostedProxiesWatch } from "../src/utils/use-hosted-proxies";
 import { NO_HOSTED_PROXIES_VIEW } from "../src/utils/hosted-proxies";
-import { PRO_STEP_URL, forgetProPurchase } from "../src/utils/pro-step";
+import { PRO_STEP_URL, forgetProPurchase, watchProStepShown } from "../src/utils/pro-step";
 
 const JWT = networkToken({ network_id: NETWORK_ID, network_name: "testnet", user_id: "user-1" });
 const OTHER_JWT = networkToken({ network_id: OTHER_NETWORK_ID, network_name: "othernet", user_id: "user-2" });
@@ -122,10 +125,12 @@ describe("the Pro step, from the sign-in to Connect", () => {
 		// the popup's question reaches the background
 		const runtime = h.chrome.chrome.runtime as unknown as { sendMessage: (m: { type?: string }) => Promise<unknown> };
 		const { sendMessage } = runtime;
-		runtime.sendMessage = (message) =>
-			message.type === "HOSTED_PROXIES"
+		runtime.sendMessage = async (message) => {
+			if (message.type === "PRO_STEP_SHOWN") return h.bridge.proStepShownForPopup();
+			return message.type === "HOSTED_PROXIES"
 				? new Promise((resolve) => void h.bridge.hostedProxiesForPopup((read) => resolve({ success: true, read })))
 				: sendMessage(message);
+		};
 	});
 
 	afterEach(() => {
@@ -437,6 +442,222 @@ describe("the Pro step, from the sign-in to Connect", () => {
 			expect(purchase()).toBeUndefined();
 			expect(h.chrome.sessionData.has("pro_tab")).toBe(false);
 			expect(h.chrome.alarms.has(ALARM)).toBe(false);
+		});
+	});
+
+	describe("the welcome offer", () => {
+		const ASKED = "welcome_offer_asked";
+		// the server's one record for the network, and what checkout does with it
+		let record: { end: number; used?: boolean } | null;
+		let refuses: boolean;
+		let shown: Array<() => void>;
+
+		const issued = () => h.api.issueWelcomeOffer.mock.calls;
+		const running = (now: number) => record !== null && !record.used && now < record.end;
+		async function show(): Promise<void> {
+			shown.push(watchProStepShown());
+			await settle();
+		}
+		function setVisible(visible: boolean): void {
+			page.visibilityState = visible ? "visible" : "hidden";
+			for (const listener of [...page.listeners]) listener();
+		}
+
+		beforeEach(() => {
+			record = null;
+			refuses = false;
+			shown = [];
+			h.chrome.seedStorage({ by_jwt: JWT, network_name: "testnet" });
+			h.api.issueWelcomeOffer.mockImplementation(async () => {
+				if (!record && refuses) return { state: "refused", percentOff: 0, expiresAt: 0 };
+				record ??= { end: Date.now() + 5 * DAY };
+				const state = record.used ? "redeemed" : running(Date.now()) ? "active" : "expired";
+				return { state, percentOff: 25, expiresAt: record.end };
+			});
+			h.api.proOffer.mockImplementation(async (_jwt: string, now: number) =>
+				record && running(now) ? welcomeOffer(record.end) : TRIAL_OFFER,
+			);
+		});
+
+		afterEach(() => {
+			for (const stop of shown) stop();
+		});
+
+		it("is issued as the step comes into view, once, and shown until the server's end", async () => {
+			let popup = await openPopup();
+			expect(popup.last().view.offer).toEqual(TRIAL_OFFER);
+			await show();
+			expect(issued()).toEqual([[JWT, "extension"]]);
+			expect(popup.last().view.offer).toEqual(welcomeOffer(START + 5 * DAY));
+
+			// two days later the same offer, with the same end, and no second call
+			at(START + 2 * DAY);
+			popup = await reopen(popup);
+			await show();
+			expect(popup.last().view.offer).toEqual(welcomeOffer(START + 5 * DAY));
+			expect(issued()).toHaveLength(1);
+		});
+
+		it("is not issued by anything less: a popup, a read by the background, a page nobody looks at", async () => {
+			const popup = await openPopup();
+			await alarm();
+			setVisible(false);
+			await show();
+			expect(issued()).toEqual([]);
+			setVisible(true);
+			await settle();
+			expect(issued()).toHaveLength(1);
+			expect(popup.last().view.offer?.percentOff).toBe(25);
+		});
+
+		it("is not issued while a purchase is waited for, nor to a network that needs no Pro", async () => {
+			const popup = await openPopup();
+			await pay();
+			await show();
+			expect(issued()).toEqual([]);
+
+			await forgetProPurchase();
+			word = "included";
+			await reopen(popup);
+			await show();
+			expect(issued()).toEqual([]);
+		});
+
+		it("two popups ask once", async () => {
+			await openPopup();
+			await Promise.all([show(), show()]);
+			expect(issued()).toHaveLength(1);
+		});
+
+		it("an offer the network was issued elsewhere is shown with its own end", async () => {
+			record = { end: START + DAY };
+			const popup = await openPopup();
+			await show();
+			expect(popup.last().view.offer).toEqual(welcomeOffer(START + DAY));
+		});
+
+		it("an offer that is over or used is the regular price, for good", async () => {
+			for (const over of [{ end: START - DAY }, { end: START + DAY, used: true }]) {
+				h.chrome.seedStorage({ [ASKED]: undefined });
+				h.api.issueWelcomeOffer.mockClear();
+				record = over;
+				at(START);
+				let popup = await openPopup();
+				await show();
+				expect(popup.last().view.offer).toEqual(TRIAL_OFFER);
+				at(START + 9 * DAY);
+				popup = await reopen(popup);
+				await show();
+				expect(popup.last().view.offer).toEqual(TRIAL_OFFER);
+				expect(issued()).toHaveLength(1);
+				popup.watch.stop();
+			}
+		});
+
+		it("refused, by the server's rules or by one that does not know the extension: the regular price, asked again after a day", async () => {
+			refuses = true;
+			const popup = await openPopup();
+			await show();
+			expect(popup.last().view.offer).toEqual(TRIAL_OFFER);
+			at(START + DAY - 1);
+			await show();
+			expect(issued()).toHaveLength(1);
+			at(START + DAY);
+			refuses = false;
+			await show();
+			expect(issued()).toHaveLength(2);
+			expect(popup.last().view.offer).toEqual(welcomeOffer(START + 6 * DAY));
+		});
+
+		it("an answer that does not come is the regular price, and the next view asks again", async () => {
+			const { issueWelcomeOffer } = h.api;
+			for (const lost of [async () => null, async () => Promise.reject(new Error("offline"))]) {
+				issueWelcomeOffer.mockImplementationOnce(lost);
+				const popup = await openPopup();
+				await show();
+				expect(step(popup)).toMatchObject({ step: "pro_required", sells: true });
+				expect(popup.last().view.offer).toEqual(TRIAL_OFFER);
+				popup.watch.stop();
+			}
+			const popup = await openPopup();
+			await show();
+			expect(popup.last().view.offer?.percentOff).toBe(25);
+		});
+
+		it("ends while the popup is open: the regular price from that moment, with nothing read", async () => {
+			record = { end: START + 30 };
+			const popup = await openPopup();
+			await show();
+			expect(popup.last().view.offer).toEqual(welcomeOffer(START + 30));
+			const reads = h.api.proOffer.mock.calls.length;
+			at(START + 30);
+			await new Promise((resolve) => setTimeout(resolve, 60));
+			await settle();
+			expect(popup.last().view.offer).toEqual(TRIAL_OFFER);
+			expect(h.api.proOffer).toHaveBeenCalledTimes(reads);
+		});
+
+		it("a price that was asked for before the offer, and comes after it, does not take it back", async () => {
+			let older: (offer: typeof TRIAL_OFFER) => void = () => {};
+			h.api.proOffer.mockImplementationOnce(() => new Promise((resolve) => (older = resolve)));
+			const popup = await openPopup();
+			await show();
+			expect(popup.last().view.offer).toEqual(welcomeOffer(START + 5 * DAY));
+			older(TRIAL_OFFER);
+			await settle();
+			expect(popup.last().view.offer).toEqual(welcomeOffer(START + 5 * DAY));
+		});
+
+		it("ur.io opens once the offer is there, so that it shows the same price, and never waits long for it", async () => {
+			vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"], now: START });
+			let answer: () => void = () => {};
+			h.api.issueWelcomeOffer.mockImplementation(
+				() => new Promise((resolve) => (answer = () => resolve({ state: "refused", percentOff: 0, expiresAt: 0 }))),
+			);
+			await openPopup();
+			await show();
+			let opened = pay();
+			await settle();
+			expect(ui.tabs).toEqual([]);
+			answer();
+			expect(await opened).toBe(true);
+			expect(ui.tabs).toEqual([PRO_STEP_URL]);
+
+			await forgetProPurchase();
+			h.chrome.seedStorage({ [ASKED]: undefined });
+			await show();
+			opened = pay();
+			await settle();
+			expect(ui.tabs).toHaveLength(1);
+			vi.advanceTimersByTime(2_000);
+			expect(await opened).toBe(true);
+			expect(ui.tabs).toHaveLength(2);
+		});
+
+		it("the next account asks for its own", async () => {
+			const popup = await openPopup();
+			await show();
+			popup.watch.stop();
+			await h.bridge.endFromPopup();
+			expect(h.chrome.getStored(ASKED)).toBeUndefined();
+
+			record = null;
+			h.chrome.seedStorage({ by_jwt: OTHER_JWT, network_name: "othernet" });
+			await openPopup();
+			await show();
+			expect(issued().map(([jwt]) => jwt)).toEqual([JWT, OTHER_JWT]);
+		});
+
+		it("an answer for an account that was left meanwhile is not kept for the next one", async () => {
+			let answer: (offer: unknown) => void = () => {};
+			h.api.issueWelcomeOffer.mockImplementation(() => new Promise((resolve) => (answer = resolve)));
+			(await openPopup()).watch.stop();
+			await show();
+			h.chrome.seedStorage({ by_jwt: OTHER_JWT, network_name: "othernet" });
+			answer({ state: "active", percentOff: 25, expiresAt: START + 5 * DAY });
+			await settle();
+			expect(h.chrome.getStored(ASKED)).toBeUndefined();
+			expect((await openPopup()).last().view.offer).toEqual(TRIAL_OFFER);
 		});
 	});
 
