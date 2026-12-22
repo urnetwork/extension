@@ -101,7 +101,7 @@ const AuthInitial: React.FC = () => {
 				<h1 className="text-lg font-semibold mb-1">
 					{getMessage("stay_completely_private_and_anonymous")}
 				</h1>
-				<p className="text-sm opacity-50 mb-6">with URnetwork</p>
+				<p className="text-sm opacity-50 mb-6">{getMessage("with_urnetwork")}</p>
 
 				{/* SSO Login button */}
 				<UrButton
@@ -117,7 +117,7 @@ const AuthInitial: React.FC = () => {
 				{/* Divider */}
 				<div className="flex items-center gap-3 mb-4">
 					<div className="flex-1 h-px opacity-15" style={{ background: "white" }} />
-					<span className="text-xs opacity-40">or</span>
+					<span className="text-xs opacity-40">{getMessage("or")}</span>
 					<div className="flex-1 h-px opacity-15" style={{ background: "white" }} />
 				</div>
 
