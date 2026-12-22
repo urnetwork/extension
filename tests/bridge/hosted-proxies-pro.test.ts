@@ -20,7 +20,9 @@ import {
 	END,
 	HOUR,
 	PAGE_URL,
+	PLAIN_OFFER,
 	REFUSAL_MESSAGE,
+	TRIAL_OFFER,
 	installBrowserUi,
 	clientId,
 	proRefusal,
@@ -50,8 +52,8 @@ describe("hosted proxies as a part of Pro", () => {
 	let next: number;
 
 	const stored = (key: string) => h.chrome.getStored(key) as Record<string, unknown> | undefined;
-	const keptProRequired = { [KEPT]: { networkId: NETWORK_ID, prompt: "pro_required", endTime: 0, trial: false } };
-	const keptGrace = { [KEPT]: { networkId: NETWORK_ID, prompt: "grace", endTime: END, trial: false } };
+	const keptProRequired = { [KEPT]: { networkId: NETWORK_ID, prompt: "pro_required", endTime: 0, offer: null } };
+	const keptGrace = { [KEPT]: { networkId: NETWORK_ID, prompt: "grace", endTime: END, offer: null } };
 	const host = (n: number) => ({ rules: { singleProxy: { host: `SIGNED${n}.proxy.example.ur` } } });
 	const reasons = () =>
 		app.events.filter((e) => e.event === "SESSION_CHANGED").map((e) => (e.payload as { reason: string }).reason);
@@ -99,7 +101,7 @@ describe("hosted proxies as a part of Pro", () => {
 			await settle();
 
 			expect(h.api.networkProxyList).not.toHaveBeenCalled();
-			expect(h.api.proTrialDays).not.toHaveBeenCalled();
+			expect(h.api.proOffer).not.toHaveBeenCalled();
 			expect(stored(KEPT)).toBeUndefined();
 			expect(stored(ENDED)).toBeUndefined();
 			expect(ui.tabs).toEqual([]);
@@ -115,7 +117,7 @@ describe("hosted proxies as a part of Pro", () => {
 			expect(h.chrome.proxyValue()).toMatchObject(host(1));
 			expect(h.chrome.proxySettingsSetCalls).toEqual([]);
 			expect(h.chrome.proxySettingsClearCalls).toEqual([]);
-			expect(h.api.proTrialDays).not.toHaveBeenCalled();
+			expect(h.api.proOffer).not.toHaveBeenCalled();
 		});
 
 		it("the plan cap's refusal still gives the install's client back for its replacement", async () => {
@@ -264,7 +266,7 @@ describe("hosted proxies as a part of Pro", () => {
 
 		expect(res).toMatchObject({ ok: false, code: "proxy_pro_required" });
 		expect(h.chrome.proxySettingsSetCalls).toEqual([]);
-		expect(stored(KEPT)).toEqual({ networkId: NETWORK_ID, prompt: "pro_required", endTime: 0, trial: false });
+		expect(stored(KEPT)).toEqual({ networkId: NETWORK_ID, prompt: "pro_required", endTime: 0, offer: null });
 	});
 
 	describe("a connect once the server said that the network needs Pro", () => {
@@ -286,11 +288,24 @@ describe("hosted proxies as a part of Pro", () => {
 			expectClientKept(1);
 		});
 
-		it("a list that does not come back leaves its last word standing", async () => {
+		it("a list that does not come back blocks nobody: the connect goes on, through the same client", async () => {
 			const res = await app.request("CONNECT", { locationId: "location-1" });
 
+			expect(res.ok).toBe(true);
+			expect(h.chrome.proxyValue()).toMatchObject(host(1));
+			expectClientKept(1);
+			// the server's last word is still known, for the next time it is asked
+			expect(stored(KEPT)).toMatchObject({ prompt: "pro_required" });
+		});
+
+		it("nor one that needs a new client: a server that refuses it says so itself", async () => {
+			h.api.authNetworkClient.mockImplementation(async () => proRefusal());
+
+			const res = await app.request("CONNECT", { locationId: "location-2" });
+
 			expect(res).toMatchObject({ ok: false, code: "proxy_pro_required" });
-			expect(h.chrome.proxySettingsSetCalls).toEqual([]);
+			expect(h.api.authNetworkClient).toHaveBeenCalledTimes(1);
+			expectClientKept(1);
 		});
 
 		it("connects at once when the network has Pro by now, through the same client", async () => {
@@ -646,23 +661,34 @@ describe("hosted proxies as a part of Pro", () => {
 		});
 	});
 
-	describe("the free trial", () => {
-		beforeEach(() => {
-			h.api.networkProxyList.mockImplementation(async () => proxies("pro_required"));
-		});
-
-		it("is known only from the server", async () => {
-			for (const [days, trial] of [[null, false], [0, false], [14, true], [null, true], [0, false]] as const) {
-				h.api.proTrialDays.mockImplementation(async () => days);
-				await h.bridge.hostedProxiesForPopup();
-				expect(stored(KEPT), String(days)).toMatchObject({ prompt: "pro_required", trial });
+	describe("what a year of Pro costs", () => {
+		it("is what the server last said, in the grace too, and nothing once it does not say", async () => {
+			for (const word of ["pro_required", "grace"] as const) {
+				h.api.networkProxyList.mockImplementation(async () => proxies(word));
+				for (const offer of [null, PLAIN_OFFER, TRIAL_OFFER, null]) {
+					h.api.proOffer.mockImplementation(async () => offer);
+					await h.bridge.hostedProxiesForPopup();
+					expect(stored(KEPT), word).toMatchObject({ prompt: word, offer });
+				}
 			}
 		});
 
-		it("is not asked about in the grace", async () => {
-			h.api.networkProxyList.mockImplementation(async () => proxies("grace"));
-			await h.bridge.hostedProxiesForPopup();
-			expect(h.api.proTrialDays).not.toHaveBeenCalled();
+		it("the popup hears whether the plan was read before the price is", async () => {
+			h.api.networkProxyList.mockImplementation(async () => proxies("pro_required"));
+			let price: (offer: null) => void = () => {};
+			h.api.proOffer.mockImplementation(() => new Promise<null>((resolve) => (price = resolve)));
+			const heard: boolean[] = [];
+
+			const all = h.bridge.hostedProxiesForPopup((read) => heard.push(read));
+			await settle();
+			expect(heard).toEqual([true]);
+			price(null);
+			await all;
+
+			h.api.networkProxyList.mockImplementation(async () => null);
+			h.api.proOffer.mockImplementation(async () => null);
+			await h.bridge.hostedProxiesForPopup((read) => heard.push(read));
+			expect(heard).toEqual([true, false]);
 		});
 	});
 

@@ -6,10 +6,19 @@
 //   exactly as it does without this file;
 // - included: nothing to say;
 // - grace: the network keeps its proxy until the server's end time. The popup
-//   shows a small notice with that date, and connecting and location changes
-//   work as always;
-// - pro_required: the server refuses the proxy. The popup shows that the
-//   extension is part of Pro, with the way there, in place of Connect.
+//   shows the Pro step once, with that date and "Not now", and a small notice
+//   from then on. Connecting and location changes work as always;
+// - pro_required: the server refuses the proxy. The popup shows the Pro step in
+//   place of Connect.
+//
+// The Pro step (popup/components/ProStepScreen.tsx) is one and the same right
+// after a sign-in and in the popup of a user who is signed in: what Pro gives,
+// what it costs in the server's numbers, and one button, which opens ur.io to
+// pay (utils/pro-step.ts). When it shows and what it offers is the sdk's
+// (js/src/utils/pro_step.ts proStepFor). A plan that could not be read keeps
+// nobody from Connect: with nothing kept there is no step, and with an older
+// word kept the step can be skipped.
+//
 // A refused create says the same with the reason "proxy_pro_required". Its
 // `reason` alone decides, never client_limit_exceeded or upgrade_required:
 // the cap's refusal is answered by giving the install's client back
@@ -56,11 +65,22 @@ import {
 	HOSTED_PROXIES_PROMPT_PRO_REQUIRED,
 	hostedProxiesStatusFor,
 	hostedProxiesStatusForRefusal,
+	proPurchaseFrom,
+	proStepFor,
 	type HostedProxiesList,
 	type HostedProxiesPrompt,
+	type ProOffer,
+	type ProStep,
 } from "@urnetwork/sdk/client";
 import { parseJwtClaims } from "./jwt-claims";
 import { clearOutOfDataBadge, showOutOfDataBadge } from "./out-of-balance";
+import {
+	STORAGE_KEY_PRO_PURCHASE,
+	STORAGE_KEY_PRO_STEP_NOT_NOW,
+	forgetProStep,
+	keptProPurchase,
+	proPurchaseReadDelay,
+} from "./pro-step";
 
 const HOUR_MS = 60 * 60 * 1000;
 const DAY_MS = 24 * HOUR_MS;
@@ -73,6 +93,9 @@ export const STORAGE_KEY_HOSTED_PROXIES = "hosted_proxies";
 export const STORAGE_KEY_HOSTED_PROXIES_ENDED = "hosted_proxies_ended";
 // the UTC day the user closed the grace notice on
 export const STORAGE_KEY_HOSTED_PROXIES_GRACE_CLOSED_DAY = "hosted_proxies_grace_closed_day";
+// the network whose popup waited once for the server's first word
+// (utils/use-hosted-proxies.ts)
+export const STORAGE_KEY_HOSTED_PROXIES_ASKED = "hosted_proxies_asked";
 
 // the popup asks the background to read the server's word now (background/index.ts)
 export const HOSTED_PROXIES_MESSAGE = "HOSTED_PROXIES";
@@ -81,7 +104,8 @@ export const HOSTED_PROXIES_ENDED_MESSAGE = "HOSTED_PROXIES_ENDED";
 // the background connected again by itself: `view` is the proxy as it stands
 export const PROXY_RESUMED_MESSAGE = "PROXY_RESUMED";
 
-// the background's own reads while the proxy is off for this
+// the background's own reads while the proxy is off for this, or a purchase is
+// waited for
 export const HOSTED_PROXIES_ALARM = "urn-hosted-proxies";
 
 // a connect the server refuses, as the popup and the page get it. The popup
@@ -101,9 +125,9 @@ export const PRO_REQUIRED_READING: HostedProxiesReading = {
 
 export type KeptHostedProxies = HostedProxiesReading & {
 	networkId: string;
-	// a year of Pro starts with a free trial, as the server last said
-	// (bridge/api.ts proTrialDays)
-	trial: boolean;
+	// what a year of Pro costs the network and the trial it starts with, as the
+	// server last said (bridge/api.ts proOffer); null when it is not known
+	offer: ProOffer | null;
 };
 
 export type HostedProxiesEnded = {
@@ -116,7 +140,8 @@ export type HostedProxiesEnded = {
 	seen: boolean;
 };
 
-function networkIdOf(jwt: unknown): string | null {
+/** The network a token is for; null for no token, or one that names none. */
+export function networkIdOf(jwt: unknown): string | null {
 	if (typeof jwt !== "string" || jwt === "") return null;
 	const networkId = parseJwtClaims(jwt)?.network_id;
 	return typeof networkId === "string" && networkId !== "" ? networkId : null;
@@ -144,6 +169,20 @@ export function hostedProxiesInQuestion(reading: HostedProxiesReading | null, no
 
 // ── what the server last said ────────────────────────────────────────────────
 
+function parseOffer(value: unknown): ProOffer | null {
+	const offer = value as Partial<ProOffer> | null | undefined;
+	return typeof offer === "object" &&
+		offer !== null &&
+		typeof offer.yearlyPrice === "number" &&
+		typeof offer.firstYearPrice === "number" &&
+		typeof offer.trialDays === "number" &&
+		typeof offer.currency === "string" &&
+		typeof offer.termsKey === "string" &&
+		(offer.buttonKey === "start_free_trial" || offer.buttonKey === "get_pro")
+		? (offer as ProOffer)
+		: null;
+}
+
 function parseKept(value: unknown, networkId: string | null): KeptHostedProxies | null {
 	const kept = value as Partial<KeptHostedProxies> | null | undefined;
 	if (!networkId || !kept || typeof kept !== "object" || kept.networkId !== networkId) return null;
@@ -152,7 +191,7 @@ function parseKept(value: unknown, networkId: string | null): KeptHostedProxies 
 		networkId,
 		prompt: kept.prompt,
 		endTime: typeof kept.endTime === "number" && 0 < kept.endTime ? kept.endTime : 0,
-		trial: kept.trial === true,
+		offer: parseOffer(kept.offer),
 	};
 }
 
@@ -164,19 +203,21 @@ export async function keptHostedProxies(networkId: string | null): Promise<KeptH
 
 /**
  * Keeps what the server said about `networkId`, unless the extension signed in
- * to another network while it was asked. Nothing to say removes what was kept.
- * `trial` undefined keeps what is known of the trial.
+ * to another network while it was asked. Nothing to say removes what was kept,
+ * and ends a purchase that was waited for: the network has what it paid for.
+ * `offer` undefined keeps what is known of the price.
  */
 export async function keepHostedProxies(
 	networkId: string | null,
 	reading: HostedProxiesReading,
-	trial?: boolean,
+	offer?: ProOffer | null,
 ): Promise<void> {
-	const stored = await chrome.storage.local.get(["by_jwt", STORAGE_KEY_HOSTED_PROXIES]);
+	const ends = [STORAGE_KEY_HOSTED_PROXIES, STORAGE_KEY_PRO_PURCHASE, STORAGE_KEY_PRO_STEP_NOT_NOW];
+	const stored = await chrome.storage.local.get(["by_jwt", ...ends]);
 	if (!networkId || networkIdOf(stored["by_jwt"]) !== networkId) return;
 	if (reading.prompt === HOSTED_PROXIES_PROMPT_NONE) {
-		if (stored[STORAGE_KEY_HOSTED_PROXIES] !== undefined) {
-			await chrome.storage.local.remove(STORAGE_KEY_HOSTED_PROXIES);
+		if (ends.some((key) => stored[key] !== undefined)) {
+			await chrome.storage.local.remove(ends);
 		}
 		return;
 	}
@@ -185,7 +226,7 @@ export async function keepHostedProxies(
 		networkId,
 		prompt: reading.prompt,
 		endTime: reading.endTime,
-		trial: trial ?? before?.trial ?? false,
+		offer: offer === undefined ? (before?.offer ?? null) : offer,
 	};
 	await chrome.storage.local.set({ [STORAGE_KEY_HOSTED_PROXIES]: kept });
 }
@@ -231,24 +272,37 @@ export async function clearHostedProxiesEnded(): Promise<void> {
 	await chrome.storage.local.remove(STORAGE_KEY_HOSTED_PROXIES_ENDED);
 	await chrome.alarms.clear(HOSTED_PROXIES_ALARM);
 	await clearOutOfDataBadge();
+	// a purchase that is still waited for keeps its own reads
+	await scheduleHostedProxiesRead();
 }
 
 /** Everything kept here belongs to the identity that is ending. */
 export async function forgetHostedProxies(): Promise<void> {
+	await forgetProStep();
 	await clearHostedProxiesEnded();
-	await chrome.storage.local.remove([STORAGE_KEY_HOSTED_PROXIES, STORAGE_KEY_HOSTED_PROXIES_GRACE_CLOSED_DAY]);
+	await chrome.alarms.clear(HOSTED_PROXIES_ALARM);
+	await chrome.storage.local.remove([
+		STORAGE_KEY_HOSTED_PROXIES,
+		STORAGE_KEY_HOSTED_PROXIES_GRACE_CLOSED_DAY,
+		STORAGE_KEY_HOSTED_PROXIES_ASKED,
+	]);
 }
 
 /**
- * Sets the next read of the server's word while the proxy is off for it, for an
- * upgrade this browser does not hear of (bought in an app): every hour of the
- * first day, then once a day. A popup that opens, and ur.io after a purchase,
- * have it read at once. No alarm when the proxy is not off for it.
+ * Sets the next read of the server's word: while the proxy is off for it, for
+ * an upgrade this browser does not hear of (bought in an app), every hour of the
+ * first day, then once a day; and while a purchase is waited for, sooner
+ * (utils/pro-step.ts proPurchaseReadDelay). A popup that opens, and ur.io after a
+ * purchase, have it read at once. No alarm when neither holds.
  */
 export async function scheduleHostedProxiesRead(now: number = Date.now()): Promise<void> {
-	const ended = await hostedProxiesEnded();
-	if (!ended) return;
-	await chrome.alarms.create(HOSTED_PROXIES_ALARM, { when: now + (now - ended.at < DAY_MS ? HOUR_MS : DAY_MS) });
+	const { by_jwt: jwt } = await chrome.storage.local.get("by_jwt");
+	const [ended, purchase] = await Promise.all([hostedProxiesEnded(), keptProPurchase(networkIdOf(jwt), now)]);
+	const delays: number[] = [];
+	if (ended) delays.push(now - ended.at < DAY_MS ? HOUR_MS : DAY_MS);
+	if (purchase) delays.push(proPurchaseReadDelay(purchase, now));
+	if (delays.length === 0) return;
+	await chrome.alarms.create(HOSTED_PROXIES_ALARM, { when: now + Math.min(...delays) });
 }
 
 // an open popup answers whether it shows it, which it then marks as seen
@@ -318,21 +372,50 @@ export async function hostedProxiesEndedSeen(): Promise<void> {
 // ── the popup ────────────────────────────────────────────────────────────────
 
 export type HostedProxiesView = {
+	// the Pro step as it stands (sdk js/src/utils/pro_step.ts); its `step` is ""
+	// for none
+	step: ProStep;
 	// the server refuses the network a hosted proxy
 	proRequired: boolean;
 	// the extension took the proxy off for it, so the browser connects directly
 	ended: boolean;
-	// a year of Pro starts with a free trial
-	trial: boolean;
-	// the grace notice's end time, ms; null for no notice
+	// what a year of Pro costs, null when it is not known
+	offer: ProOffer | null;
+	// until when the network's proxy works without Pro, ms; 0 for no such date
+	endTime: number;
+	// the same for the small notice; null for no notice
 	graceEndTime: number | null;
+	// the network this is about, and its name for the user; "" for none
+	networkId: string;
+	networkName: string;
 };
 
+// what the popup knows beside what is kept
+export type HostedProxiesPopupState = {
+	// its newest read of the plan failed, or takes too long
+	readFailed: boolean;
+	// the user chose "Not now" where that is not kept: a step that could be
+	// skipped only because the plan could not be read
+	skipped: boolean;
+};
+
+export const NO_PRO_STEP: ProStep = proStepFor({
+	status: null,
+	readFailed: false,
+	purchase: null,
+	notNow: false,
+	now: 0,
+});
+
 export const NO_HOSTED_PROXIES_VIEW: HostedProxiesView = {
+	step: NO_PRO_STEP,
 	proRequired: false,
 	ended: false,
-	trial: false,
+	offer: null,
+	endTime: 0,
 	graceEndTime: null,
+	networkId: "",
+	networkName: "",
 };
 
 // a UTC day, as the data and plan banners count them
@@ -341,23 +424,47 @@ function utcDay(now: number): number {
 }
 
 /** What the popup shows, from what is kept: no read of the server. */
-export async function hostedProxiesView(now: number = Date.now()): Promise<HostedProxiesView> {
+export async function hostedProxiesView(
+	now: number = Date.now(),
+	{ readFailed, skipped }: HostedProxiesPopupState = { readFailed: false, skipped: false },
+): Promise<HostedProxiesView> {
 	const stored = await chrome.storage.local.get([
 		"by_jwt",
+		"network_name",
 		STORAGE_KEY_HOSTED_PROXIES,
 		STORAGE_KEY_HOSTED_PROXIES_ENDED,
 		STORAGE_KEY_HOSTED_PROXIES_GRACE_CLOSED_DAY,
+		STORAGE_KEY_PRO_PURCHASE,
+		STORAGE_KEY_PRO_STEP_NOT_NOW,
 	]);
-	const networkId = networkIdOf(stored["by_jwt"]);
+	const jwt = stored["by_jwt"];
+	const networkId = networkIdOf(jwt);
 	const kept = parseKept(stored[STORAGE_KEY_HOSTED_PROXIES], networkId);
-	if (!kept) return NO_HOSTED_PROXIES_VIEW;
-	if (isProRequired(kept)) {
-		const ended = parseEnded(stored[STORAGE_KEY_HOSTED_PROXIES_ENDED]);
-		return { proRequired: true, ended: ended?.networkId === networkId, trial: kept.trial, graceEndTime: null };
-	}
+	if (!networkId || !kept) return NO_HOSTED_PROXIES_VIEW;
+	const proRequired = isProRequired(kept);
+	const ended = parseEnded(stored[STORAGE_KEY_HOSTED_PROXIES_ENDED]);
+	const claimedName = parseJwtClaims(jwt as string)?.network_name;
+	const networkName = typeof claimedName === "string" ? claimedName : stored["network_name"];
 	// a date that has passed is not said: the server says what holds now
+	const endTime = !proRequired && now < kept.endTime ? kept.endTime : 0;
 	const closed = stored[STORAGE_KEY_HOSTED_PROXIES_GRACE_CLOSED_DAY] === utcDay(now);
-	return { ...NO_HOSTED_PROXIES_VIEW, graceEndTime: !closed && now < kept.endTime ? kept.endTime : null };
+	return {
+		step: proStepFor({
+			// a grace whose date has passed says nothing until the server does
+			status: proRequired || 0 < endTime ? { prompt: kept.prompt } : null,
+			readFailed,
+			purchase: proPurchaseFrom(stored[STORAGE_KEY_PRO_PURCHASE], networkId, now),
+			notNow: skipped || (!proRequired && stored[STORAGE_KEY_PRO_STEP_NOT_NOW] === networkId),
+			now,
+		}),
+		proRequired,
+		ended: proRequired && ended?.networkId === networkId,
+		offer: kept.offer,
+		endTime,
+		graceEndTime: 0 < endTime && !closed ? endTime : null,
+		networkId,
+		networkName: typeof networkName === "string" ? networkName : "",
+	};
 }
 
 /** The user closed the grace notice: not shown for the rest of the UTC day. */

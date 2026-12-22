@@ -27,10 +27,12 @@ import {
 	initBridge,
 	migrateLegacyMultiIp,
 	migrateToOwnSignIn,
+	openProForPopup,
 	proxyViewForPopup,
 	signInWithCode,
 } from "../bridge/background";
 import { HOSTED_PROXIES_MESSAGE, tellHostedProxiesEnded } from "../utils/hosted-proxies";
+import { OPEN_PRO_MESSAGE } from "../utils/pro-step";
 import type { ConnectLocation } from "../utils/sdk-types";
 import { initDeviceRpcBridge } from "../bridge/device-rpc";
 import { startSsoFlow } from "../utils/sso";
@@ -412,13 +414,25 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
 
 	// The popup opened, or came back into view: the server's word on hosted
 	// proxies is read, and followed (bridge/background.ts hostedProxiesForPopup).
-	// The popup shows what is kept of it (utils/use-hosted-proxies.ts).
+	// The popup shows what is kept of it (utils/use-hosted-proxies.ts), and is
+	// told as soon as it is known whether the word came back.
 	if (message.type === HOSTED_PROXIES_MESSAGE) {
-		hostedProxiesForPopup()
+		hostedProxiesForPopup((read) => sendResponse({ success: true, read })).catch((err: Error) => {
+			console.error("Failed to read the hosted proxies:", err);
+			sendResponse({ success: false, read: false });
+		});
+		return true;
+	}
+
+	// The Pro step's button (utils/pro-step.ts). Here, since the popup closes as
+	// the tab opens.
+	if (message.type === OPEN_PRO_MESSAGE) {
+		openProForPopup(message.resume === true)
 			.catch((err: Error) => {
-				console.error("Failed to read the hosted proxies:", err);
+				console.error("Failed to open ur.io for Pro:", err);
+				return false;
 			})
-			.then(() => sendResponse({ success: true }));
+			.then((opened) => sendResponse({ success: opened }));
 		return true;
 	}
 

@@ -8,7 +8,7 @@ import { installChromeMock } from "./chrome-mock";
 import {
 	authNetworkClient,
 	networkProxyList,
-	proTrialDays,
+	proOffer,
 	proxyClientLimit,
 	removeNetworkClient,
 } from "../src/bridge/api";
@@ -242,20 +242,37 @@ describe("bridge networkProxyList", () => {
 	});
 });
 
-describe("bridge proTrialDays", () => {
-	it("is what the server says of the yearly plan: 0 for none, null when it does not say", async () => {
-		const calls = stubFetch(() => json(200, { yearly_trial_days: 14 }));
-		expect(await proTrialDays("network.jwt")).toBe(14);
-		expect(calls[0].url).toBe("https://api.bringyour.com/subscription/stripe/prices");
-		expect(calls[0].headers.get("Authorization")).toBe("Bearer network.jwt");
+describe("bridge proOffer", () => {
+	const NOW = Date.UTC(2030, 0, 15);
+	const PRICES = { currency: "USD", yearly_usd: 48, yearly_trial_days: 9, offer_eligible: false };
+	const WELCOME = {
+		state: "active",
+		expires_at: new Date(NOW + 1000).toISOString(),
+		first_year_usd: 36,
+	};
 
-		for (const body of [{}, { yearly_trial_days: 0 }, { yearly_trial_days: -1 }]) {
-			stubFetch(() => json(200, body));
-			expect(await proTrialDays("jwt"), JSON.stringify(body)).toBe(0);
-		}
+	it("is the server's price and trial, asked as the network, and the balance is not read for it", async () => {
+		const calls = stubFetch(() => json(200, PRICES));
+		expect(await proOffer("network.jwt", NOW)).toMatchObject({ yearlyPrice: 48, trialDays: 9, buttonKey: "start_free_trial" });
+		expect(calls.map((call) => [call.url, call.headers.get("Authorization")])).toEqual([
+			["https://api.bringyour.com/subscription/stripe/prices", "Bearer network.jwt"],
+		]);
+	});
+
+	it("while checkout applies the welcome offer, the first year's price comes from the balance", async () => {
+		const eligible = { ...PRICES, offer_eligible: true };
+		stubFetch(({ url }) => json(200, url.includes("/stripe/prices") ? eligible : { onboarding_offer: WELCOME }));
+		expect(await proOffer("jwt", NOW)).toMatchObject({ firstYearPrice: 36, termsKey: "offer_terms_first_year" });
+
+		// a balance that does not come back: no price is said, and Pro is offered all the same
+		stubFetch(({ url }) => (url.includes("/stripe/prices") ? json(200, eligible) : json(500, {})));
+		expect(await proOffer("jwt", NOW)).toMatchObject({ termsKey: "", buttonKey: "start_free_trial" });
+	});
+
+	it("null when the prices do not come back", async () => {
 		stubFetch(() => json(200, { error: { message: "no" } }));
-		expect(await proTrialDays("jwt")).toBeNull();
+		expect(await proOffer("jwt", NOW)).toBeNull();
 		stubFetch(() => json(500, {}));
-		expect(await proTrialDays("jwt")).toBeNull();
+		expect(await proOffer("jwt", NOW)).toBeNull();
 	});
 });

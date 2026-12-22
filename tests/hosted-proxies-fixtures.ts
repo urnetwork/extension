@@ -2,6 +2,7 @@
 // (src/utils/hosted-proxies.ts): the server's answers at the wire, and the parts
 // of the browser that say that the proxy came off, a tab and the toolbar badge.
 import { vi } from "vitest";
+import type { ProOffer } from "@urnetwork/sdk/client";
 import type { ChromeMock } from "./chrome-mock";
 import { makeJwt } from "./bridge/harness";
 
@@ -24,6 +25,24 @@ export function proxies(hosted?: "included" | "grace" | "pro_required", clientId
 		},
 	};
 }
+
+/** A year of Pro with a trial, as the server's prices come to it: synthetic numbers. */
+export const TRIAL_OFFER: ProOffer = {
+	yearlyPrice: 48,
+	firstYearPrice: 0,
+	currency: "USD",
+	trialDays: 9,
+	buttonKey: "start_free_trial",
+	termsKey: "plan_terms_yearly",
+};
+
+/** The same without a trial. */
+export const PLAIN_OFFER: ProOffer = {
+	...TRIAL_OFFER,
+	trialDays: 0,
+	buttonKey: "get_pro",
+	termsKey: "plan_terms_yearly_billed_today",
+};
 
 export const REFUSAL_MESSAGE = "Hosted proxies, including the browser extension, are part of Pro.";
 
@@ -54,8 +73,12 @@ export function provisioned(n: number) {
 }
 
 export type BrowserUi = {
-	/** the urls opened in tabs, in order */
+	/** the urls opened in tabs, in order; the n-th has the id 100 + n */
 	tabs: string[];
+	/** the ids of the tabs brought back into view, in order */
+	focused: number[];
+	/** the user closes a tab */
+	closeTab: (id: number) => void;
 	/** the toolbar badge's text; "" for none */
 	badge: () => string;
 	/** whether the browser has a window to open a tab in */
@@ -67,6 +90,9 @@ export type BrowserUi = {
 /** The browser's tabs and toolbar icon, on `mock`. */
 export function installBrowserUi(mock: ChromeMock): BrowserUi {
 	const tabs: string[] = [];
+	const focused: number[] = [];
+	const closed = new Set<number>();
+	const onRemoved: Array<(tabId: number) => void> = [];
 	let text = "";
 	let hasWindow = true;
 	let popup: unknown;
@@ -76,8 +102,16 @@ export function installBrowserUi(mock: ChromeMock): BrowserUi {
 			create: vi.fn(async ({ url }: { url: string }) => {
 				if (!hasWindow) throw new Error("No current window");
 				tabs.push(url);
+				return { id: 100 + tabs.length, windowId: 1 };
 			}),
+			update: vi.fn(async (id: number) => {
+				if (closed.has(id)) throw new Error(`No tab with id: ${id}.`);
+				focused.push(id);
+				return { id, windowId: 1 };
+			}),
+			onRemoved: { addListener: (listener: (tabId: number) => void) => onRemoved.push(listener) },
 		},
+		windows: { update: vi.fn(async () => ({})) },
 		action: {
 			setBadgeText: vi.fn(async (details: { text: string }) => {
 				text = details.text;
@@ -90,11 +124,18 @@ export function installBrowserUi(mock: ChromeMock): BrowserUi {
 		getManifest: () => ({ version: "0.0.0-test", action: { default_popup: "src/popup/index.html" } }),
 		sendMessage: async (message: { type?: string }) => {
 			await record(message);
-			return message.type === "HOSTED_PROXIES_ENDED" ? popup : undefined;
+			if (message.type === "HOSTED_PROXIES_ENDED") return popup;
+			// the background read the plan
+			return message.type === "HOSTED_PROXIES" ? { success: true, read: true } : undefined;
 		},
 	});
 	return {
 		tabs,
+		focused,
+		closeTab: (id) => {
+			closed.add(id);
+			for (const listener of onRemoved) listener(id);
+		},
 		badge: () => text,
 		setWindow: (open) => {
 			hasWindow = open;
@@ -102,6 +143,34 @@ export function installBrowserUi(mock: ChromeMock): BrowserUi {
 		setPopup: (answer) => {
 			popup = answer;
 		},
+	};
+}
+
+/** From now on `mock`'s local storage tells its listeners of each change, as the browser does. */
+export function announceStorage(mock: ChromeMock): void {
+	const local = mock.chrome.storage.local as unknown as {
+		set: (items: Record<string, unknown>) => Promise<void>;
+		remove: (keys: string | string[]) => Promise<void>;
+	};
+	const { set, remove } = local;
+	const announce = (before: Map<string, unknown>, keys: string[]) => {
+		const changes: Record<string, chrome.storage.StorageChange> = {};
+		for (const key of keys) {
+			const [oldValue, newValue] = [before.get(key), mock.getStored(key)];
+			if (JSON.stringify(oldValue) !== JSON.stringify(newValue)) changes[key] = { oldValue, newValue };
+		}
+		if (Object.keys(changes).length === 0) return;
+		for (const listener of [...mock.onStorageChangedListeners]) listener(changes, "local");
+	};
+	local.set = async (items) => {
+		const before = new Map(mock.storageData);
+		await set(items);
+		announce(before, Object.keys(items));
+	};
+	local.remove = async (keys) => {
+		const before = new Map(mock.storageData);
+		await remove(keys);
+		announce(before, Array.isArray(keys) ? keys : [keys]);
 	};
 }
 

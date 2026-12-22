@@ -28,6 +28,7 @@ import type {
 	NetworkProxies,
 } from "../../src/bridge/api";
 import type { BridgeSessionRecord } from "../../src/bridge/session";
+import type { ProOffer } from "@urnetwork/sdk/client";
 import { BRIDGE_PORT_NAME } from "../../src/bridge/protocol";
 
 export { BRIDGE_PORT_NAME };
@@ -155,7 +156,7 @@ export type BridgeHarness = {
 		activeProxyClientIds: ReturnType<typeof vi.fn>;
 		proxyClientLimit: ReturnType<typeof vi.fn>;
 		networkProxyList: ReturnType<typeof vi.fn>;
-		proTrialDays: ReturnType<typeof vi.fn>;
+		proOffer: ReturnType<typeof vi.fn>;
 		subscriptionBalance: ReturnType<typeof vi.fn>;
 		subscriptionWindows: ReturnType<typeof vi.fn>;
 		issueWelcomeOffer: ReturnType<typeof vi.fn>;
@@ -194,10 +195,10 @@ export async function createBridgeHarness(): Promise<BridgeHarness> {
 	// the device limit's hold on the install's proxy: the list did not come
 	// back, unless a test says what it holds
 	const proxyClientLimit = vi.fn(async (): Promise<"upgrade" | "remove_client" | "none" | null> => null);
-	// the network's proxies with its plan, and the trial a year of Pro starts
-	// with: neither came back, unless a test says what the server answers
+	// the network's proxies with its plan, and what a year of Pro costs:
+	// neither came back, unless a test says what the server answers
 	const networkProxyList = vi.fn(async (): Promise<NetworkProxies | null> => null);
-	const proTrialDays = vi.fn(async (): Promise<number | null> => null);
+	const proOffer = vi.fn(async (): Promise<ProOffer | null> => null);
 	// the balance did not come back, unless a test says what it holds
 	const subscriptionBalance = vi.fn(
 		async (): Promise<{ balanceByteCount: number; pro: boolean } | null> => null,
@@ -212,7 +213,7 @@ export async function createBridgeHarness(): Promise<BridgeHarness> {
 		activeProxyClientIds,
 		proxyClientLimit,
 		networkProxyList,
-		proTrialDays,
+		proOffer,
 		subscriptionBalance,
 		subscriptionWindows,
 		issueWelcomeOffer,
@@ -230,7 +231,7 @@ export async function createBridgeHarness(): Promise<BridgeHarness> {
 			activeProxyClientIds,
 			proxyClientLimit,
 			networkProxyList,
-			proTrialDays,
+			proOffer,
 			subscriptionBalance,
 			subscriptionWindows,
 			issueWelcomeOffer,

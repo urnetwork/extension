@@ -2,7 +2,7 @@
 // generated api client (utils/api-client.ts). The popup uses the SDK React
 // hooks for the same endpoints; the background service worker calls them
 // directly with the stored by_jwt, passed in per call.
-import { isURNetworkApiError, type OpenAPI } from "@urnetwork/sdk/client";
+import { isURNetworkApiError, proOfferFor, type OpenAPI, type ProOffer } from "@urnetwork/sdk/client";
 import { extensionApiClient } from "../utils/api-client";
 import type { BalanceReading, CryptoTermReading } from "../utils/out-of-balance";
 import type { AuthNetworkClientArgs } from "../utils/sdk-types";
@@ -148,14 +148,20 @@ export async function networkProxyList(byJwt: string): Promise<NetworkProxies | 
 	}
 }
 
-// The free trial a year of Pro starts with, in days, as the server says it (GET
-// /subscription/stripe/prices): 0 for none. null when it did not come back.
-export async function proTrialDays(byJwt: string): Promise<number | null> {
+// What a year of Pro costs the network, and the free trial it starts with, as
+// checkout charges it (GET /subscription/stripe/prices). While checkout takes
+// the network's welcome offer off the first year, the balance says that year's
+// price. null when the prices did not come back: no price is said then.
+export async function proOffer(byJwt: string, now: number): Promise<ProOffer | null> {
+	const options = { token: byJwt };
 	try {
-		const result = await extensionApiClient().stripePrices(undefined, { token: byJwt });
-		if (!result || result.error) return null;
-		const days = Number(result.yearly_trial_days ?? 0);
-		return Number.isFinite(days) && 0 < days ? days : 0;
+		const prices = await extensionApiClient().stripePrices(undefined, options);
+		const balance = prices?.offer_eligible
+			? await extensionApiClient()
+					.subscriptionBalance(undefined, options)
+					.catch(() => null)
+			: null;
+		return proOfferFor(prices, balance?.onboarding_offer, now);
 	} catch {
 		return null;
 	}

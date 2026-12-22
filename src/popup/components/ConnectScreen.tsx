@@ -4,7 +4,8 @@ import { IpInfoBanner } from "./IpInfoBanner";
 import { OutOfDataNotice } from "./OutOfDataNotice";
 import { ClientLimitNotice } from "./ClientLimitNotice";
 import { LowDataBanner, ProEndingBanner } from "./DataPlanBanners";
-import { HostedProxiesGraceNotice, ProRequiredPanel } from "./HostedProxiesNotice";
+import { HostedProxiesGraceNotice } from "./HostedProxiesNotice";
+import { ProStepScreen } from "./ProStepScreen";
 import { TurnOnAlertsButton } from "./TurnOnAlerts";
 import {
 	MenuItem,
@@ -111,19 +112,29 @@ export const ConnectScreen: React.FC = () => {
 	// (utils/out-of-data-offer.ts)
 	const outOfDataOffer = useOutOfDataOffer(outOfBalance?.plan === "free");
 
-	// Hosted proxies as a part of Pro (utils/hosted-proxies.ts). The server
-	// refuses the network one: the Pro screen takes the place of Connect, and of
-	// every notice about a connection there cannot be. While the extension's
-	// proxy is still set, or its value waits under another extension's, the
-	// popup shows that, with Disconnect.
-	const { view: hostedProxies, closeGrace } = useHostedProxies();
-	const needsPro =
-		hostedProxies.proRequired &&
-		(status === "loading" ||
-			status === "idle" ||
-			status === "connecting" ||
-			status === "error" ||
-			(status === "blocked" && blocked?.intent !== true));
+	// Hosted proxies as a part of Pro (utils/hosted-proxies.ts): the Pro step
+	// takes the place of this screen, right after a sign-in and for a user who
+	// is signed in alike. Not while the extension's proxy is set, or its value
+	// waits under another extension's: the popup shows that, with Disconnect,
+	// and the small notice's Get Pro opens the step. While the background has
+	// not said how the proxy stands, only the server's refusal is shown.
+	const {
+		view: hostedProxies,
+		settling,
+		opened: proStepOpened,
+		closeGrace,
+		skip: skipProStep,
+		open: openProStep,
+		refused: connectRefusedForPro,
+		pay: payForPro,
+		notPaid,
+	} = useHostedProxies();
+	const proxyOff = status === "idle" || status === "error" || (status === "blocked" && blocked?.intent !== true);
+	const showsProStep =
+		hostedProxies.step.step !== "" &&
+		(proStepOpened ||
+			proxyOff ||
+			(hostedProxies.proRequired && (status === "loading" || status === "connecting")));
 
 	// what WebRTC is held to while the extension's proxy is set: connected,
 	// waiting for a provider, out of data, or at the device limit
@@ -313,14 +324,18 @@ export const ConnectScreen: React.FC = () => {
 
 	// ── connect / disconnect ─────────────────────────────────────────────────
 	const handleConnect = useCallback(
-		(location?: ConnectLocation) => connect(location),
-		[connect],
+		async (location?: ConnectLocation) => {
+			const result = await connect(location);
+			if (result === "pro_required") connectRefusedForPro();
+			return result;
+		},
+		[connect, connectRefusedForPro],
 	);
 
 	// A failed connect tries again by itself when the network changes, as
 	// Retry does (utils/network-retry.ts). The user's own Retry starts the
 	// count over.
-	const connectFailed = status === "error" && connectionError !== null && !needsPro;
+	const connectFailed = status === "error" && connectionError !== null && !showsProStep;
 	const networkRetry = useNetworkRetry(connectFailed, status === "connected", () => {
 		void handleConnect(selectedLocation ?? undefined);
 	});
@@ -437,11 +452,25 @@ export const ConnectScreen: React.FC = () => {
 		);
 	}
 
-	const isLoading = status === "loading" && !needsPro;
+	if (showsProStep) {
+		return (
+			<ProStepScreen
+				view={hostedProxies}
+				onPay={payForPro}
+				onNotPaid={notPaid}
+				onNotNow={skipProStep}
+				onSignOut={handleLogout}
+			/>
+		);
+	}
+
+	// also until the first word on a network that just signed in: the Pro step
+	// may take Connect's place (utils/use-hosted-proxies.ts, a few seconds at most)
+	const isLoading = status === "loading" || (settling && status === "idle");
 	const isActive = status === "connected";
 	// until the first health check after a connect ends (utils/proxy-health.ts
 	// checkAfterConnect)
-	const isConnecting = status === "connecting" && !needsPro;
+	const isConnecting = status === "connecting";
 	// a proxy that is set and does not answer: the first check after a connect
 	// found no answer in time, or the checks found it unreachable. It stays set
 	// and holds the browser's traffic (owner rule 2026-12-16), so the popup says the browser is waiting for a provider and
@@ -566,9 +595,7 @@ export const ConnectScreen: React.FC = () => {
 
 				{/* Connect / Disconnect button */}
 				<div className="px-4 mb-4">
-					{needsPro ? (
-						<ProRequiredPanel ended={hostedProxies.ended} trial={hostedProxies.trial} />
-					) : isLoading ? (
+					{isLoading ? (
 						// the background has not said how the proxy stands: neither
 						// Connect nor Disconnect yet
 						<div aria-busy="true" data-testid="connection-loading">
@@ -610,7 +637,7 @@ export const ConnectScreen: React.FC = () => {
 						</p>
 					)}
 
-					{outOfBalance && !needsPro && (
+					{outOfBalance && (
 						<OutOfDataNotice
 							alert={outOfBalance}
 							offer={outOfDataOffer}
@@ -619,14 +646,18 @@ export const ConnectScreen: React.FC = () => {
 						/>
 					)}
 
-					{clientLimit && !needsPro && <ClientLimitNotice alert={clientLimit} />}
+					{clientLimit && <ClientLimitNotice alert={clientLimit} />}
 
 					{/* low data says nothing once the data is out: the alert above does */}
-					{dataPlanAlerts.lowData && !outOfBalance && !needsPro && <LowDataBanner alert={dataPlanAlerts.lowData} />}
+					{dataPlanAlerts.lowData && !outOfBalance && <LowDataBanner alert={dataPlanAlerts.lowData} />}
 
 					{/* what needs doing now comes first: the notice waits for it */}
 					{hostedProxies.graceEndTime !== null && !outOfBalance && !clientLimit && (
-						<HostedProxiesGraceNotice endTime={hostedProxies.graceEndTime} onClose={closeGrace} />
+						<HostedProxiesGraceNotice
+							endTime={hostedProxies.graceEndTime}
+							onGetPro={openProStep}
+							onClose={closeGrace}
+						/>
 					)}
 
 					{dataPlanAlerts.proEnding && <ProEndingBanner alert={dataPlanAlerts.proEnding} />}

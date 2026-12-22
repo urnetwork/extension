@@ -14,7 +14,10 @@ import {
 	DAY,
 	END,
 	PAGE_URL,
+	PLAIN_OFFER,
 	REFUSAL_MESSAGE,
+	TRIAL_OFFER,
+	announceStorage,
 	clientId,
 	installBrowserUi,
 	proRefusal,
@@ -24,6 +27,8 @@ import {
 	type BrowserUi,
 } from "./hosted-proxies-fixtures";
 import {
+	NO_HOSTED_PROXIES_VIEW as NOTHING,
+	NO_PRO_STEP,
 	closeGraceNotice,
 	forgetHostedProxies,
 	hostedProxiesView,
@@ -32,7 +37,7 @@ import {
 	noteHostedProxies,
 	startHostedProxiesEnded,
 } from "../src/utils/hosted-proxies";
-import { watchHostedProxies } from "../src/utils/use-hosted-proxies";
+import { watchHostedProxies, type HostedProxiesState, type HostedProxiesWatch } from "../src/utils/use-hosted-proxies";
 import { ConnectionManager, type ConnectionStatus } from "../src/utils/connection-manager";
 import type { ConnectLocation } from "../src/utils/sdk-types";
 
@@ -40,7 +45,12 @@ const JWT = makeJwt({ network_id: NETWORK_ID, network_name: "testnet", user_id: 
 const OTHER_JWT = makeJwt({ network_id: OTHER_NETWORK_ID });
 const location1 = { connect_location_id: { location_id: "location-1" } } as ConnectLocation;
 const location2 = { connect_location_id: { location_id: "location-2" } } as ConnectLocation;
-const NOTHING = { proRequired: false, ended: false, trial: false, graceEndTime: null };
+// a network the server said something about, and the Pro step of each word
+const TOLD = { ...NOTHING, networkId: NETWORK_ID, networkName: "testnet" };
+const GRACE_STEP = { ...NO_PRO_STEP, step: "grace", canSkip: true, sells: true };
+const PRO_STEP = { ...NO_PRO_STEP, step: "pro_required", sells: true };
+const IN_GRACE = { ...TOLD, step: GRACE_STEP, endTime: END, graceEndTime: END };
+const NEEDS_PRO = { ...TOLD, step: PRO_STEP, proRequired: true };
 
 afterEach(() => {
 	vi.useRealTimers();
@@ -71,9 +81,9 @@ describe("what the server says, and what the popup shows of it", () => {
 
 	it("grace: its date to the last millisecond of it, and no date once it passed", async () => {
 		await noteHostedProxies(JWT, proxies("grace"));
-		expect(await hostedProxiesView(END - 30 * DAY)).toEqual({ ...NOTHING, graceEndTime: END });
-		expect(await hostedProxiesView(END - 1)).toEqual({ ...NOTHING, graceEndTime: END });
-		expect(await hostedProxiesView(END)).toEqual(NOTHING);
+		expect(await hostedProxiesView(END - 30 * DAY)).toEqual(IN_GRACE);
+		expect(await hostedProxiesView(END - 1)).toEqual(IN_GRACE);
+		expect(await hostedProxiesView(END)).toEqual(TOLD);
 	});
 
 	it("grace without an end time, or beside Pro: no notice, since no date was sent or none applies", async () => {
@@ -89,29 +99,38 @@ describe("what the server says, and what the popup shows of it", () => {
 		await noteHostedProxies(JWT, proxies("grace"));
 		const morning = Date.UTC(2030, 0, 20, 8);
 		await closeGraceNotice(morning);
-		expect(await hostedProxiesView(Date.UTC(2030, 0, 20, 23, 59, 59))).toEqual(NOTHING);
-		expect(await hostedProxiesView(Date.UTC(2030, 0, 21))).toEqual({ ...NOTHING, graceEndTime: END });
+		expect(await hostedProxiesView(Date.UTC(2030, 0, 20, 23, 59, 59))).toEqual({ ...IN_GRACE, graceEndTime: null });
+		expect(await hostedProxiesView(Date.UTC(2030, 0, 21))).toEqual(IN_GRACE);
 	});
 
 	it("pro_required replaces the grace, says no date, and Pro ends it", async () => {
 		await noteHostedProxies(JWT, proxies("grace"));
 		await noteHostedProxies(JWT, proxies("pro_required"));
-		expect(await hostedProxiesView(END - DAY)).toEqual({ ...NOTHING, proRequired: true });
+		expect(await hostedProxiesView(END - DAY)).toEqual(NEEDS_PRO);
 
 		await startHostedProxiesEnded(NETWORK_ID, END);
-		expect(await hostedProxiesView(END)).toEqual({ ...NOTHING, proRequired: true, ended: true });
+		expect(await hostedProxiesView(END)).toEqual({ ...NEEDS_PRO, ended: true });
 
 		await noteHostedProxies(JWT, proxies("included"));
 		expect(await hostedProxiesView(END)).toEqual(NOTHING);
 	});
 
-	it("what is known of the trial stays through a read that says nothing of it", async () => {
+	it("what is known of the price stays through a read that says nothing of it", async () => {
 		const reading = { prompt: "pro_required", endTime: 0 } as const;
-		await keepHostedProxies(NETWORK_ID, reading, true);
+		await keepHostedProxies(NETWORK_ID, reading, TRIAL_OFFER);
 		await noteHostedProxies(JWT, proxies("pro_required"));
-		expect((await hostedProxiesView()).trial).toBe(true);
-		await keepHostedProxies(NETWORK_ID, reading, false);
-		expect((await hostedProxiesView()).trial).toBe(false);
+		expect((await hostedProxiesView()).offer).toEqual(TRIAL_OFFER);
+		await keepHostedProxies(NETWORK_ID, reading, PLAIN_OFFER);
+		expect((await hostedProxiesView()).offer).toEqual(PLAIN_OFFER);
+		await keepHostedProxies(NETWORK_ID, reading, null);
+		expect((await hostedProxiesView()).offer).toBeNull();
+	});
+
+	it("a damaged price is none", async () => {
+		for (const offer of [1, "x", {}, { ...TRIAL_OFFER, yearlyPrice: "48" }, { ...TRIAL_OFFER, buttonKey: "buy" }]) {
+			mock.seedStorage({ hosted_proxies: { networkId: NETWORK_ID, prompt: "pro_required", endTime: 0, offer } });
+			expect(await hostedProxiesView(END), JSON.stringify(offer)).toEqual(NEEDS_PRO);
+		}
 	});
 
 	it("belongs to its network: another's sign-in sees none of it, and an answer that comes late is dropped", async () => {
@@ -138,7 +157,7 @@ describe("the popup's watch", () => {
 	let mock: ChromeMock;
 	let ui: BrowserUi;
 	let page: { visibilityState: string; listeners: Array<() => void> };
-	let stop: (() => void) | null;
+	let watch: HostedProxiesWatch | null;
 
 	const asked = () => mock.runtimeMessages.filter((m) => (m as { type?: string }).type === "HOSTED_PROXIES").length;
 
@@ -156,37 +175,38 @@ describe("the popup's watch", () => {
 				page.listeners = page.listeners.filter((l) => l !== listener);
 			},
 		});
-		stop = null;
+		watch = null;
 	});
 
 	afterEach(() => {
-		stop?.();
+		watch?.stop();
 	});
 
 	it("shows what is kept at once, asks the background, and follows every change until it stops", async () => {
 		await noteHostedProxies(JWT, proxies("grace"));
-		const views: unknown[] = [];
+		announceStorage(mock);
+		const states: HostedProxiesState[] = [];
 		vi.useFakeTimers({ toFake: ["Date"] });
 		vi.setSystemTime(END - DAY);
-		stop = watchHostedProxies((view) => views.push(view));
+		watch = watchHostedProxies((state) => states.push(state));
 		await settle();
-		expect(views[0]).toEqual({ ...NOTHING, graceEndTime: END });
+		expect(states[0].view).toEqual(IN_GRACE);
 		expect(asked()).toBe(1);
 
 		await noteHostedProxies(JWT, proxies("pro_required"));
 		await settle();
-		expect(views.at(-1)).toEqual({ ...NOTHING, proRequired: true });
+		expect(states.at(-1)?.view).toEqual(NEEDS_PRO);
 
-		stop();
-		const seen = views.length;
+		watch.stop();
+		const seen = states.length;
 		await noteHostedProxies(JWT, proxies("included"));
 		await settle();
-		expect(views).toHaveLength(seen);
+		expect(states).toHaveLength(seen);
 		expect(page.listeners).toEqual([]);
 	});
 
 	it("asks again each time it comes back into view, as after Get Pro in another tab", async () => {
-		stop = watchHostedProxies(() => {});
+		watch = watchHostedProxies(() => {});
 		await settle();
 		page.visibilityState = "hidden";
 		for (const listener of page.listeners) listener();
@@ -201,7 +221,7 @@ describe("the popup's watch", () => {
 		await startHostedProxiesEnded(NETWORK_ID, Date.now());
 		await chrome.action.setBadgeText({ text: "!" });
 		page.visibilityState = "hidden";
-		stop = watchHostedProxies(() => {});
+		watch = watchHostedProxies(() => {});
 		await settle();
 		expect(ui.badge()).toBe("!");
 
@@ -213,7 +233,7 @@ describe("the popup's watch", () => {
 	});
 
 	it("answers the background whether it is in view, so it opens no second page", () => {
-		stop = watchHostedProxies(() => {});
+		watch = watchHostedProxies(() => {});
 		const answer = () => {
 			let answered: unknown;
 			for (const respond of mock.onMessageResponders) {
@@ -416,7 +436,7 @@ for (const browser of ["Chromium (Chrome, Edge)", "Firefox"]) {
 				issueWelcomeOffer: vi.fn(async () => null),
 				proxyClientLimit: vi.fn(async () => null),
 				networkProxyList: vi.fn(async () => null),
-				proTrialDays: vi.fn(async () => null),
+				proOffer: vi.fn(async () => null),
 			};
 			vi.doMock("../src/bridge/api", () => api);
 			// the background's delayed start (restore after 2 s) never runs here
@@ -477,7 +497,7 @@ for (const browser of ["Chromium (Chrome, Edge)", "Firefox"]) {
 		});
 
 		it("the browser starts after the end: asked at once, before a failed check", async () => {
-			mock.seedStorage({ hosted_proxies: { networkId: NETWORK_ID, prompt: "grace", endTime: END, trial: false } });
+			mock.seedStorage({ hosted_proxies: { networkId: NETWORK_ID, prompt: "grace", endTime: END, offer: null } });
 			api.networkProxyList.mockImplementation(async () => proxies("pro_required", [clientId(1)]));
 			vi.spyOn(Date, "now").mockReturnValue(END + 1);
 			await load();
@@ -496,7 +516,8 @@ for (const browser of ["Chromium (Chrome, Edge)", "Firefox"]) {
 			expect(await proxied()).toBe(false);
 
 			api.networkProxyList.mockImplementation(async () => proxies("included", [clientId(1)]));
-			expect(await send({ type: "HOSTED_PROXIES" })).toEqual({ success: true });
+			expect(await send({ type: "HOSTED_PROXIES" })).toEqual({ success: true, read: true });
+			await settle();
 
 			expect(await proxied()).toBe(true);
 			expect(api.authNetworkClient).not.toHaveBeenCalled();
@@ -519,10 +540,35 @@ for (const browser of ["Chromium (Chrome, Edge)", "Firefox"]) {
 			expect(ui.tabs).toEqual([PAGE_URL]);
 		});
 
+		it("the Pro step's button opens ur.io in a tab, and only that tab's end forgets it", async () => {
+			mock.seedStorage({ hosted_proxies: { networkId: NETWORK_ID, prompt: "pro_required", endTime: 0, offer: null } });
+			await load();
+
+			expect(await send({ type: "OPEN_PRO" })).toEqual({ success: true });
+			expect(ui.tabs).toEqual(["https://ur.io/app/offer?entry=feature_gate&from=extension"]);
+			expect(mock.sessionData.get("pro_tab")).toMatchObject({ tabId: 101, networkId: NETWORK_ID });
+
+			ui.closeTab(7);
+			await settle();
+			expect(mock.sessionData.has("pro_tab")).toBe(true);
+			ui.closeTab(101);
+			await settle();
+			expect(mock.sessionData.has("pro_tab")).toBe(false);
+			// what was paid in it is still waited for
+			expect(mock.getStored("pro_purchase")).toMatchObject({ networkId: NETWORK_ID });
+		});
+
+		it("a plan that is not read is said to be so", async () => {
+			await load();
+			expect(await send({ type: "HOSTED_PROXIES" })).toEqual({ success: true, read: false });
+		});
+
 		it("a web page's content script gets no answer to the popup's word", async () => {
 			await load();
 			const contentScript = { url: "https://site.example/page", origin: "https://site.example", tab: { id: 7 } };
 			expect(await send({ type: "HOSTED_PROXIES" }, contentScript as never)).toBe("not answered");
+			expect(await send({ type: "OPEN_PRO" }, contentScript as never)).toBe("not answered");
+			expect(ui.tabs).toEqual([]);
 			expect(api.networkProxyList).not.toHaveBeenCalled();
 		});
 	});
