@@ -6,6 +6,7 @@ import { isURNetworkApiError, type OpenAPI } from "@urnetwork/sdk/client";
 import { extensionApiClient } from "../utils/api-client";
 import type { BalanceReading, CryptoTermReading } from "../utils/out-of-balance";
 import type { AuthNetworkClientArgs } from "../utils/sdk-types";
+import type { HostedProxiesPlan } from "@urnetwork/sdk/client";
 
 export type BridgeProxyConfigResult = {
 	auth_token?: string;
@@ -25,6 +26,10 @@ export type BridgeAuthClientError = {
 	message: string;
 	client_limit_exceeded?: boolean;
 	upgrade_required?: boolean;
+	// why it was refused, when the server names it: "proxy_pro_required", hosted
+	// proxies are part of Pro (utils/hosted-proxies.ts). Decided on before the
+	// flags.
+	reason?: string;
 };
 
 export type BridgeAuthClientResult = {
@@ -43,6 +48,14 @@ function bodyReason(body: unknown): string | null {
 		if (typeof message === "string" && message !== "") return message;
 	}
 	return null;
+}
+
+// why it was refused, when the body names it: {error: {reason}} or {reason}
+function refusalReason(body: unknown): string | undefined {
+	if (typeof body !== "object" || body === null) return undefined;
+	const { error, reason } = body as { error?: unknown; reason?: unknown };
+	const named = typeof error === "object" && error !== null ? (error as { reason?: unknown }).reason : undefined;
+	return [named, reason].find((value): value is string => typeof value === "string" && value !== "");
 }
 
 export async function authNetworkClient(
@@ -75,12 +88,16 @@ export async function authNetworkClient(
 			// refusal. Either way the reason is in the body ({error: "..."} from
 			// x402, or {error: {message}}), which the page shows as is
 			const planLimit = error.status === 402;
+			// whatever the status, a refusal that names its reason keeps it: it is
+			// decided on before the flags
+			const reason = refusalReason(error.body);
 			return {
 				proxy_config_result: null,
 				error: {
 					message: bodyReason(error.body) ?? `HTTP error! status: ${error.status}`,
 					client_limit_exceeded: planLimit,
 					upgrade_required: planLimit,
+					...(reason ? { reason } : {}),
 				},
 			};
 		}
@@ -113,6 +130,37 @@ export async function activeProxyClientIds(byJwt: string): Promise<Set<string> |
 	}
 }
 
+// The network's hosted proxies as GET /network/proxies answers them, with its
+// plan: what the server says about hosted proxies being part of Pro
+// (utils/hosted-proxies.ts), and each proxy's hold at the device limit
+// (proxyClientLimit). null when the list did not come back.
+export type NetworkProxies = {
+	clients?: OpenAPI.NetworkClientsResult["clients"] | null;
+	plan?: HostedProxiesPlan | null;
+};
+
+export async function networkProxyList(byJwt: string): Promise<NetworkProxies | null> {
+	try {
+		const result = await extensionApiClient().networkProxies({ token: byJwt });
+		return typeof result === "object" && result !== null ? (result as NetworkProxies) : null;
+	} catch {
+		return null;
+	}
+}
+
+// The free trial a year of Pro starts with, in days, as the server says it (GET
+// /subscription/stripe/prices): 0 for none. null when it did not come back.
+export async function proTrialDays(byJwt: string): Promise<number | null> {
+	try {
+		const result = await extensionApiClient().stripePrices(undefined, { token: byJwt });
+		if (!result || result.error) return null;
+		const days = Number(result.yearly_trial_days ?? 0);
+		return Number.isFinite(days) && 0 < days ? days : 0;
+	} catch {
+		return null;
+	}
+}
+
 // What the concurrent client limit does to the install's hosted proxy, as the
 // network's proxies list says (GET /network/proxies, the proxy's
 // `client_limit`, server 2026-12-21): the network's connected devices fill its
@@ -122,12 +170,17 @@ export async function activeProxyClientIds(byJwt: string): Promise<Set<string> |
 // limit, an Embed allowance), and a slot has to be freed. "none": the list
 // came back without a hold on the proxy, or without the proxy. null: the list
 // did not come back. Asked only when the health check finds the proxy not
-// answering (utils/proxy-health.ts), as the balance is.
+// answering (utils/proxy-health.ts), as the balance is; `list` is the list
+// when the check has just read it.
 export type ProxyClientLimit = "upgrade" | "remove_client";
 
-export async function proxyClientLimit(byJwt: string, clientId: string): Promise<ProxyClientLimit | "none" | null> {
+export async function proxyClientLimit(
+	byJwt: string,
+	clientId: string,
+	list?: NetworkProxies,
+): Promise<ProxyClientLimit | "none" | null> {
 	try {
-		const result = await extensionApiClient().networkProxies({ token: byJwt });
+		const result: NetworkProxies = list ?? (await extensionApiClient().networkProxies({ token: byJwt }));
 		if (!Array.isArray(result?.clients)) return null;
 		const client = result.clients.find((client) => client.client_id === clientId);
 		// newer than the sdk's generated types: read at the wire

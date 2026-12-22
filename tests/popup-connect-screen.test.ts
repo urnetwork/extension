@@ -63,6 +63,7 @@ import type { AlertsPermission } from "../src/utils/use-alerts-permission";
 import type { DataPlanAlerts } from "../src/utils/data-plan-alerts";
 import type { OutOfDataOffer } from "../src/utils/out-of-data-offer";
 import type { WebRtcProtection } from "../src/utils/privacy-settings";
+import type { HostedProxiesView } from "../src/utils/hosted-proxies";
 
 const LIMIT =
 	"Your plan's limit of 5 active proxies is reached. Remove a proxy to create another, or upgrade to UR Pro for more.";
@@ -137,6 +138,13 @@ vi.mock("@/utils/use-webrtc-protection", () => ({
 	},
 }));
 
+// hosted proxies as a part of Pro, as kept from the server's word
+const NO_HOSTED: HostedProxiesView = { proRequired: false, ended: false, trial: false, graceEndTime: null };
+const hosted: { view: HostedProxiesView } = { view: NO_HOSTED };
+vi.mock("@/utils/use-hosted-proxies", () => ({
+	useHostedProxies: () => ({ view: hosted.view, closeGrace: () => {} }),
+}));
+
 let ConnectScreen: FC;
 let mock: ChromeMock;
 
@@ -158,6 +166,7 @@ beforeEach(() => {
 	dataPlan.setting = null;
 	webRtc.protection = null;
 	webRtc.connected = null;
+	hosted.view = NO_HOSTED;
 });
 
 // the html with the entities react-dom/server escapes text with decoded
@@ -303,6 +312,141 @@ describe("popup connect screen", () => {
 			expect(statusLine(html)).toBe(message("client_limit_reached", "de"));
 			expect(html).toContain(message("client_limit_upgrade_message", "de"));
 			expect(html).not.toContain(message("client_limit_upgrade_message"));
+		});
+	});
+
+	// The server refuses a network without Pro a hosted proxy
+	// (utils/hosted-proxies.ts): a state with one way on, and no error.
+	describe("the extension is part of Pro", () => {
+		const PANEL = 'data-testid="pro-required"';
+		const proRequired = { ...NO_HOSTED, proRequired: true };
+
+		it("says so with Get Pro in place of Connect: no error, no Retry, no wait", () => {
+			hosted.view = proRequired;
+			for (const [status, error] of [
+				["idle", null],
+				["loading", null],
+				["connecting", null],
+				["error", LIMIT],
+			] as const) {
+				connection.status = status;
+				connection.error = error;
+
+				const html = render();
+
+				expect(html, status).toContain(PANEL);
+				expect(html, status).toContain(message("extension_pro_required"));
+				expect(buttons(html), status).toContain("Get Pro");
+				for (const label of ["Connect", "Disconnect", message("retry"), "Start free trial"]) {
+					expect(buttons(html), `${status}: ${label}`).not.toContain(label);
+				}
+				expect(statusLine(html), status).toBe("Disconnected");
+				expect(html, status).not.toContain(LIMIT);
+				expect(html, status).not.toContain("--ur-color-coral");
+				expect(html, status).not.toContain('data-testid="connection-loading"');
+				expect(html, status).not.toContain('data-testid="waiting-for-provider"');
+				// it was not connected: nothing changed for its traffic
+				expect(html, status).not.toContain(message("extension_traffic_direct_now"));
+			}
+			expect(message("extension_pro_required")).toBe("The browser extension is part of Pro.");
+		});
+
+		it("the trial's name on the button only when the server said that a year starts with one", () => {
+			hosted.view = { ...proRequired, trial: true };
+			const html = render();
+			expect(buttons(html)).toContain(message("start_free_trial"));
+			expect(buttons(html)).not.toContain("Get Pro");
+		});
+
+		it("the proxy came off: says that the traffic goes out directly now", () => {
+			hosted.view = { ...proRequired, ended: true };
+			const html = render();
+			expect(html).toContain('data-pro-required-ended="true"');
+			expect(html).toContain(message("extension_traffic_direct_now"));
+			expect(message("extension_traffic_direct_now")).toBe(
+				"This browser's traffic now goes out directly, without URnetwork.",
+			);
+		});
+
+		it("no notice of a connection there cannot be: data, the device limit, low data", () => {
+			hosted.view = proRequired;
+			connection.outOfBalance = { plan: "free", held: false };
+			connection.clientLimit = { prompt: "upgrade", held: false };
+			const html = render();
+			expect(count(html, PANEL)).toBe(1);
+			expect(html).not.toContain('data-testid="client-limit-notice"');
+			expect(link(html, "Get Pro")).toBeUndefined();
+		});
+
+		it("while the proxy is still set, the popup shows that and Disconnect", () => {
+			hosted.view = proRequired;
+			for (const status of ["connected", "waiting"] as const) {
+				connection.status = status;
+				const html = render();
+				expect(html, status).not.toContain(PANEL);
+				expect(buttons(html), status).toContain("Disconnect");
+			}
+		});
+
+		it("in the browser's language", () => {
+			mock.setLocale("de");
+			hosted.view = { ...proRequired, ended: true };
+			const html = render();
+			for (const key of ["extension_pro_required", "extension_traffic_direct_now", "get_pro"]) {
+				expect(html, key).toContain(message(key, "de"));
+			}
+			expect(html).not.toContain(message("extension_pro_required"));
+		});
+	});
+
+	describe("the extension is moving to Pro", () => {
+		const NOTICE = 'data-testid="hosted-proxies-grace"';
+		// noon UTC: the same day in every time zone the tests run in
+		const grace = { ...NO_HOSTED, graceEndTime: Date.UTC(2030, 0, 31, 12) };
+
+		it("a small notice with the date and Get Pro, and Connect as ever", () => {
+			hosted.view = grace;
+			const html = render();
+			expect(html).toContain(NOTICE);
+			expect(html).toMatch(/The browser extension is moving to Pro\. Yours works until [^<]*2030[^<]*\./);
+			expect(html).not.toContain("{date}");
+			expect(link(html, "Get Pro")).toBe("https://ur.io/app/offer?entry=feature_gate");
+			expect(html).toContain('data-close-banner="hostedProxiesGrace"');
+			expect(buttons(html)).toContain("Connect");
+			expect(statusLine(html)).toBe("Disconnected");
+		});
+
+		it("connected, connecting and after a failed connect too, each as it was", () => {
+			hosted.view = grace;
+			for (const [status, button] of [
+				["connected", "Disconnect"],
+				["connecting", "Disconnect"],
+				["error", message("retry")],
+			] as const) {
+				connection.status = status;
+				connection.error = status === "error" ? NO_PROVIDERS : null;
+				const html = render();
+				expect(html, status).toContain(NOTICE);
+				expect(html, status).toContain(button);
+			}
+		});
+
+		it("waits for what needs doing now: out of data, or the device limit", () => {
+			hosted.view = grace;
+			connection.status = "client_limit";
+			connection.clientLimit = { prompt: "upgrade", held: true };
+			expect(render()).not.toContain(NOTICE);
+			connection.status = "out_of_balance";
+			connection.clientLimit = null;
+			connection.outOfBalance = { plan: "free", held: true };
+			expect(render()).not.toContain(NOTICE);
+		});
+
+		it("nothing kept: no notice and no panel", () => {
+			const html = render();
+			expect(html).not.toContain(NOTICE);
+			expect(html).not.toContain('data-testid="pro-required"');
+			expect(buttons(html)).toContain("Connect");
 		});
 	});
 

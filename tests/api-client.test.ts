@@ -5,7 +5,13 @@
 import { readFileSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { installChromeMock } from "./chrome-mock";
-import { authNetworkClient, removeNetworkClient } from "../src/bridge/api";
+import {
+	authNetworkClient,
+	networkProxyList,
+	proTrialDays,
+	proxyClientLimit,
+	removeNetworkClient,
+} from "../src/bridge/api";
 import { buildAuthParams } from "../src/utils/auth-params";
 
 const packageVersion: string = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")).version;
@@ -108,6 +114,31 @@ describe("bridge authNetworkClient", () => {
 		expect(result.error?.client_limit_exceeded).toBe(false);
 	});
 
+	// a hosted proxy that needs Pro: its reason decides (utils/hosted-proxies.ts),
+	// so it reaches the bridge whatever the status it came with
+	it("keeps the refusal's reason: a 200, or a body with another status", async () => {
+		const error = {
+			message: "Hosted proxies are part of Pro.",
+			client_limit_exceeded: false,
+			upgrade_required: true,
+			reason: "proxy_pro_required",
+		};
+		stubFetch(() => json(200, { error }));
+		expect((await authNetworkClient(buildAuthParams(), "jwt")).error).toEqual(error);
+
+		for (const body of [{ error }, { error: "Hosted proxies are part of Pro.", reason: "proxy_pro_required" }]) {
+			for (const status of [402, 403]) {
+				stubFetch(() => json(status, body));
+				expect((await authNetworkClient(buildAuthParams(), "jwt")).error, String(status)).toMatchObject({
+					message: "Hosted proxies are part of Pro.",
+					reason: "proxy_pro_required",
+				});
+			}
+		}
+		stubFetch(() => json(402, { error: "limit" }));
+		expect((await authNetworkClient(buildAuthParams(), "jwt")).error).not.toHaveProperty("reason");
+	});
+
 	it("resolves a network failure as an error result, without replaying the POST", async () => {
 		const calls = stubFetch(() => {
 			throw new TypeError("Failed to fetch");
@@ -180,5 +211,51 @@ describe("fetchIpInfo", () => {
 		const { fetchIpInfo } = await import("../src/utils/ip-info");
 		await expect(fetchIpInfo()).rejects.toThrow();
 		expect(calls).toHaveLength(1);
+	});
+});
+
+describe("bridge networkProxyList", () => {
+	it("reads the network's proxies with its plan, and answers the device limit from the same list", async () => {
+		const list = {
+			clients: [{ client_id: "mine", client_limit: { client_limit_exceeded: true, upgrade_required: true } }],
+			plan: { pro: false, hosted_proxies: "grace", hosted_proxies_end_time: "2030-01-31T09:00:00Z" },
+		};
+		const calls = stubFetch(() => json(200, list));
+
+		const read = await networkProxyList("network.jwt");
+
+		expect(read).toMatchObject(list);
+		expect(calls.map((call) => [call.method, call.url, call.headers.get("Authorization")])).toEqual([
+			["GET", "https://api.bringyour.com/network/proxies", "Bearer network.jwt"],
+		]);
+		expect(await proxyClientLimit("network.jwt", "mine", read ?? undefined)).toBe("upgrade");
+		expect(calls).toHaveLength(1);
+	});
+
+	it("null when it does not come back", async () => {
+		stubFetch(() => json(500, { error: "no" }));
+		expect(await networkProxyList("jwt")).toBeNull();
+		stubFetch(() => {
+			throw new TypeError("Failed to fetch");
+		});
+		expect(await networkProxyList("jwt")).toBeNull();
+	});
+});
+
+describe("bridge proTrialDays", () => {
+	it("is what the server says of the yearly plan: 0 for none, null when it does not say", async () => {
+		const calls = stubFetch(() => json(200, { yearly_trial_days: 14 }));
+		expect(await proTrialDays("network.jwt")).toBe(14);
+		expect(calls[0].url).toBe("https://api.bringyour.com/subscription/stripe/prices");
+		expect(calls[0].headers.get("Authorization")).toBe("Bearer network.jwt");
+
+		for (const body of [{}, { yearly_trial_days: 0 }, { yearly_trial_days: -1 }]) {
+			stubFetch(() => json(200, body));
+			expect(await proTrialDays("jwt"), JSON.stringify(body)).toBe(0);
+		}
+		stubFetch(() => json(200, { error: { message: "no" } }));
+		expect(await proTrialDays("jwt")).toBeNull();
+		stubFetch(() => json(500, {}));
+		expect(await proTrialDays("jwt")).toBeNull();
 	});
 });

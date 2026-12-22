@@ -4,6 +4,7 @@ import { IpInfoBanner } from "./IpInfoBanner";
 import { OutOfDataNotice } from "./OutOfDataNotice";
 import { ClientLimitNotice } from "./ClientLimitNotice";
 import { LowDataBanner, ProEndingBanner } from "./DataPlanBanners";
+import { HostedProxiesGraceNotice, ProRequiredPanel } from "./HostedProxiesNotice";
 import { TurnOnAlertsButton } from "./TurnOnAlerts";
 import {
 	MenuItem,
@@ -29,6 +30,7 @@ import { useConnectionManager } from "@/utils/use-connection-manager";
 import { useNetworkRetry } from "@/utils/use-network-retry";
 import { useAlertsPermission } from "@/utils/use-alerts-permission";
 import { useWebRtcProtection } from "@/utils/use-webrtc-protection";
+import { useHostedProxies } from "@/utils/use-hosted-proxies";
 import { useDataPlanAlerts, useDataPlanAlertsSetting, useOutOfDataOffer } from "@/utils/use-data-plan-alerts";
 import { outOfBalanceTitle } from "@/utils/out-of-balance";
 import { useProviderListEnhanced, type RegionGroup } from "@/utils/use-provider-list-enhanced";
@@ -108,6 +110,20 @@ export const ConnectScreen: React.FC = () => {
 	// now if the network never had one, else the regular trial
 	// (utils/out-of-data-offer.ts)
 	const outOfDataOffer = useOutOfDataOffer(outOfBalance?.plan === "free");
+
+	// Hosted proxies as a part of Pro (utils/hosted-proxies.ts). The server
+	// refuses the network one: the Pro screen takes the place of Connect, and of
+	// every notice about a connection there cannot be. While the extension's
+	// proxy is still set, or its value waits under another extension's, the
+	// popup shows that, with Disconnect.
+	const { view: hostedProxies, closeGrace } = useHostedProxies();
+	const needsPro =
+		hostedProxies.proRequired &&
+		(status === "loading" ||
+			status === "idle" ||
+			status === "connecting" ||
+			status === "error" ||
+			(status === "blocked" && blocked?.intent !== true));
 
 	// what WebRTC is held to while the extension's proxy is set: connected,
 	// waiting for a provider, out of data, or at the device limit
@@ -304,7 +320,8 @@ export const ConnectScreen: React.FC = () => {
 	// A failed connect tries again by itself when the network changes, as
 	// Retry does (utils/network-retry.ts). The user's own Retry starts the
 	// count over.
-	const networkRetry = useNetworkRetry(status === "error" && connectionError !== null, status === "connected", () => {
+	const connectFailed = status === "error" && connectionError !== null && !needsPro;
+	const networkRetry = useNetworkRetry(connectFailed, status === "connected", () => {
 		void handleConnect(selectedLocation ?? undefined);
 	});
 
@@ -359,9 +376,10 @@ export const ConnectScreen: React.FC = () => {
 			}
 			// kept: the connect failed with the previous proxy still set; skipped:
 			// another connect was in progress (Connecting lasts until its first
-			// check ends), so this pick never applied
+			// check ends), so this pick never applied; pro_required: refused, and
+			// an upgrade connects again where the browser was
 			const result = await handleConnect(location ?? undefined);
-			if (result === "kept" || result === "skipped") {
+			if (result === "kept" || result === "skipped" || result === "pro_required") {
 				await showLocation(previous);
 			}
 		},
@@ -419,11 +437,11 @@ export const ConnectScreen: React.FC = () => {
 		);
 	}
 
-	const isLoading = status === "loading";
+	const isLoading = status === "loading" && !needsPro;
 	const isActive = status === "connected";
 	// until the first health check after a connect ends (utils/proxy-health.ts
 	// checkAfterConnect)
-	const isConnecting = status === "connecting";
+	const isConnecting = status === "connecting" && !needsPro;
 	// a proxy that is set and does not answer: the first check after a connect
 	// found no answer in time, or the checks found it unreachable. It stays set
 	// and holds the browser's traffic (owner rule 2026-12-16), so the popup says the browser is waiting for a provider and
@@ -548,7 +566,9 @@ export const ConnectScreen: React.FC = () => {
 
 				{/* Connect / Disconnect button */}
 				<div className="px-4 mb-4">
-					{isLoading ? (
+					{needsPro ? (
+						<ProRequiredPanel ended={hostedProxies.ended} trial={hostedProxies.trial} />
+					) : isLoading ? (
 						// the background has not said how the proxy stands: neither
 						// Connect nor Disconnect yet
 						<div aria-busy="true" data-testid="connection-loading">
@@ -590,7 +610,7 @@ export const ConnectScreen: React.FC = () => {
 						</p>
 					)}
 
-					{outOfBalance && (
+					{outOfBalance && !needsPro && (
 						<OutOfDataNotice
 							alert={outOfBalance}
 							offer={outOfDataOffer}
@@ -599,10 +619,15 @@ export const ConnectScreen: React.FC = () => {
 						/>
 					)}
 
-					{clientLimit && <ClientLimitNotice alert={clientLimit} />}
+					{clientLimit && !needsPro && <ClientLimitNotice alert={clientLimit} />}
 
 					{/* low data says nothing once the data is out: the alert above does */}
-					{dataPlanAlerts.lowData && !outOfBalance && <LowDataBanner alert={dataPlanAlerts.lowData} />}
+					{dataPlanAlerts.lowData && !outOfBalance && !needsPro && <LowDataBanner alert={dataPlanAlerts.lowData} />}
+
+					{/* what needs doing now comes first: the notice waits for it */}
+					{hostedProxies.graceEndTime !== null && !outOfBalance && !clientLimit && (
+						<HostedProxiesGraceNotice endTime={hostedProxies.graceEndTime} onClose={closeGrace} />
+					)}
 
 					{dataPlanAlerts.proEnding && <ProEndingBanner alert={dataPlanAlerts.proEnding} />}
 
@@ -623,7 +648,7 @@ export const ConnectScreen: React.FC = () => {
 						</p>
 					)}
 
-					{status === "error" && connectionError && (
+					{connectFailed && (
 						<div className="mt-2 flex items-center gap-2">
 							<span className="text-xs flex-1" style={{ color: "var(--ur-color-coral)" }}>
 								{connectionError}

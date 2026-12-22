@@ -8,7 +8,9 @@
 //   out_of_data (the apps' out-of-data notice and low-data banner, parity P1);
 // - Pro ending's Renew that buys a new year: get_pro (the apps' Renew);
 // - the device-limit notice's Get Pro: feature_gate (the apps' client limit
-//   notice opens the upgrade at feature_gate, for the client_limit feature).
+//   notice opens the upgrade at feature_gate, for the client_limit feature);
+// - the Pro screen's and the grace notice's button (hosted proxies are part of
+//   Pro, utils/hosted-proxies.ts): feature_gate too.
 // GET_PRO_URL itself stays unmarked.
 import {
 	PAYWALL_ENTRY_POINTS,
@@ -37,3 +39,6 @@ export const GET_PRO_RENEW_URL = getProUrlFrom(PAYWALL_ENTRY_POINT_GET_PRO);
 
 /** The device-limit notice's Get Pro. */
 export const GET_PRO_CLIENT_LIMIT_URL = getProUrlFrom(PAYWALL_ENTRY_POINT_FEATURE_GATE);
+
+/** The Pro screen's and the grace notice's Get Pro: hosted proxies are part of Pro. */
+export const GET_PRO_HOSTED_PROXIES_URL = getProUrlFrom(PAYWALL_ENTRY_POINT_FEATURE_GATE);
