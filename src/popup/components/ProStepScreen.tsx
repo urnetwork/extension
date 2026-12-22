@@ -10,7 +10,7 @@ import {
 	type ProOffer,
 	type ProStepName,
 } from "@urnetwork/sdk/client";
-import { getMessage, uiLanguage } from "@/utils/i18n";
+import { getMessage, getPluralMessage, uiLanguage } from "@/utils/i18n";
 import { formatEndDate } from "@/utils/data-plan-alerts";
 import { fillPlaceholders } from "@/utils/out-of-balance";
 import { FREE_APP_URL, watchProStepShown } from "@/utils/pro-step";
@@ -75,7 +75,10 @@ const offerEnd = (offer: ProOffer) =>
 const OfferTerms: React.FC<{ offer: ProOffer | null }> = ({ offer }) => {
 	const terms =
 		offer && offer.termsKey !== ""
-			? fillPlaceholders(getMessage(offer.termsKey), proOfferTermsValues(offer, numberLocale()))
+			? fillPlaceholders(
+					getPluralMessage(offer.termsKey, offer.trialDays),
+					proOfferTermsValues(offer, numberLocale()),
+				)
 			: getMessage("extension_pro_price_on_site");
 	return (
 		<div className="pro-step-terms" data-testid="pro-step-terms">
