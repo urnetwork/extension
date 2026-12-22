@@ -17,7 +17,7 @@ import {
 	OPEN_PRO_MESSAGE,
 	STORAGE_KEY_PRO_PURCHASE,
 	STORAGE_KEY_PRO_STEP_NOT_NOW,
-	forgetProPurchase,
+	sayNotPaid,
 	showProStepAgain,
 	skipProStep,
 } from "./pro-step";
@@ -63,6 +63,8 @@ export type HostedProxiesWatch = {
 	open: () => void;
 	/** A connect was refused because the network needs Pro: a step that was skipped shows again. */
 	refused: () => void;
+	/** "I haven't paid": the step offers its button again. */
+	notPaid: () => void;
 };
 
 const NOTHING_KNOWN: HostedProxiesState = { view: NO_HOSTED_PROXIES_VIEW, settling: false, opened: false };
@@ -226,6 +228,9 @@ export function watchHostedProxies(
 			readFailed = false;
 			show();
 		},
+		notPaid: () => {
+			if (view.networkId !== "") sayNotPaid(view.networkId, Date.now()).catch(() => {});
+		},
 	};
 }
 
@@ -264,9 +269,7 @@ export function useHostedProxies(): HostedProxiesControls {
 	const pay = useCallback((resume: boolean) => {
 		chrome.runtime.sendMessage({ type: OPEN_PRO_MESSAGE, resume }).catch(() => {});
 	}, []);
-	const notPaid = useCallback(() => {
-		forgetProPurchase().catch(() => {});
-	}, []);
+	const notPaid = useCallback(() => watch.current?.notPaid(), []);
 
 	return { ...state, closeGrace, skip, open, refused, pay, notPaid };
 }

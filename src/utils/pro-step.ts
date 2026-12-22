@@ -26,6 +26,7 @@
 // was issued the offer elsewhere is answered that one, with its own end.
 // Checkout applies it by itself.
 import {
+	PRO_PURCHASE_WAIT_MILLIS,
 	proPurchaseFrom,
 	proPurchaseReported,
 	proPurchaseStarted,
@@ -43,11 +44,20 @@ const MINUTE_MS = 60 * 1000;
  */
 export const PRO_STEP_URL = `${GET_PRO_URL}?entry=feature_gate&from=extension`;
 
+/**
+ * The same after the user said "I haven't paid": ur.io remembers a checkout too,
+ * and would report it here again as one that is being confirmed. With this it
+ * ends it instead.
+ */
+export const PRO_STEP_NOT_PAID_URL = `${PRO_STEP_URL}&not_paid=1`;
+
 /** ur.io's page of the free apps, which cover the whole device without Pro. */
 export const FREE_APP_URL = "https://ur.io/install";
 
 // the purchase ur.io was opened for (the sdk's ProPurchase)
 export const STORAGE_KEY_PRO_PURCHASE = "pro_purchase";
+// the user said "I haven't paid", until ur.io is opened with it (NotPaid)
+export const STORAGE_KEY_PRO_NOT_PAID = "pro_not_paid";
 // the network whose user chose "Not now" while its proxy still works
 export const STORAGE_KEY_PRO_STEP_NOT_NOW = "pro_step_not_now";
 // session storage: the tab opened for the purchase (ProTab)
@@ -90,6 +100,29 @@ export async function keptProPurchase(networkId: string | null, now: number): Pr
 /** Nothing is waited for any more: Pro arrived, or nothing was paid. */
 export async function forgetProPurchase(): Promise<void> {
 	await chrome.storage.local.remove(STORAGE_KEY_PRO_PURCHASE);
+}
+
+type NotPaid = { networkId: string; at: number };
+
+/** The user's "I haven't paid": the step sells again, and ur.io hears it with the next tab. */
+export async function sayNotPaid(networkId: string, now: number): Promise<void> {
+	const said: NotPaid = { networkId, at: now };
+	await chrome.storage.local.set({ [STORAGE_KEY_PRO_NOT_PAID]: said });
+	await forgetProPurchase();
+}
+
+// ur.io remembers a checkout no longer than the step waits, so an older word is
+// about nothing
+async function saidNotPaid(networkId: string, now: number): Promise<boolean> {
+	const stored = await chrome.storage.local.get(STORAGE_KEY_PRO_NOT_PAID);
+	const said = stored[STORAGE_KEY_PRO_NOT_PAID] as Partial<NotPaid> | null | undefined;
+	return (
+		typeof said === "object" &&
+		said !== null &&
+		said.networkId === networkId &&
+		typeof said.at === "number" &&
+		Math.abs(now - said.at) < PRO_PURCHASE_WAIT_MILLIS
+	);
 }
 
 /** ur.io says that a payment of `paidNetworkId` is being confirmed. Another network's changes nothing. */
@@ -221,14 +254,18 @@ async function openTab(networkId: string, resume: boolean, now: number): Promise
 	if (!before) {
 		await chrome.storage.local.set({ [STORAGE_KEY_PRO_PURCHASE]: proPurchaseStarted(networkId, now) });
 	}
+	// a purchase that is waited for is newer than the user's word
+	const url = !before && (await saidNotPaid(networkId, now)) ? PRO_STEP_NOT_PAID_URL : PRO_STEP_URL;
 	let tabId: number | undefined;
 	try {
-		({ id: tabId } = await chrome.tabs.create({ url: PRO_STEP_URL }));
+		({ id: tabId } = await chrome.tabs.create({ url }));
 	} catch {
 		// no window to open it in: nothing was opened, so nothing is waited for
 		if (!before) await forgetProPurchase();
 		return false;
 	}
+	// said once: from here on a checkout is a new one
+	await chrome.storage.local.remove(STORAGE_KEY_PRO_NOT_PAID);
 	await showProStepAgain();
 	if (typeof tabId === "number") {
 		const tab: ProTab = { tabId, networkId, openedAt: now, signedIn: false };
@@ -288,6 +325,7 @@ export function proTabClosed(tabId: number): Promise<void> {
 export async function forgetProStep(): Promise<void> {
 	await chrome.storage.local.remove([
 		STORAGE_KEY_PRO_PURCHASE,
+		STORAGE_KEY_PRO_NOT_PAID,
 		STORAGE_KEY_PRO_STEP_NOT_NOW,
 		STORAGE_KEY_WELCOME_OFFER_ASKED,
 	]);

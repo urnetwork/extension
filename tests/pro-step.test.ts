@@ -30,7 +30,7 @@ import {
 } from "./hosted-proxies-fixtures";
 import { watchHostedProxies, type HostedProxiesState, type HostedProxiesWatch } from "../src/utils/use-hosted-proxies";
 import { NO_HOSTED_PROXIES_VIEW } from "../src/utils/hosted-proxies";
-import { PRO_STEP_URL, forgetProPurchase, watchProStepShown } from "../src/utils/pro-step";
+import { PRO_STEP_NOT_PAID_URL, PRO_STEP_URL, forgetProPurchase, watchProStepShown } from "../src/utils/pro-step";
 
 const JWT = networkToken({ network_id: NETWORK_ID, network_name: "testnet", user_id: "user-1" });
 const OTHER_JWT = networkToken({ network_id: OTHER_NETWORK_ID, network_name: "othernet", user_id: "user-2" });
@@ -324,11 +324,11 @@ describe("the Pro step, from the sign-in to Connect", () => {
 		it("only opened: I haven't paid is there at once and brings the button back, which opens ur.io again", async () => {
 			await pay();
 			expect(step(popup)).toMatchObject({ step: "paying", sells: false, asksNotPaid: true });
-			await forgetProPurchase();
+			popup.watch.notPaid();
 			await settle();
 			expect(step(popup)).toMatchObject({ step: "pro_required", sells: true });
 			expect(await pay()).toBe(true);
-			expect(ui.tabs).toEqual([PRO_STEP_URL, PRO_STEP_URL]);
+			expect(ui.tabs).toEqual([PRO_STEP_URL, PRO_STEP_NOT_PAID_URL]);
 			expect(purchase()).toMatchObject({ openedAt: START, reportedAt: 0 });
 		});
 
@@ -343,17 +343,49 @@ describe("the Pro step, from the sign-in to Connect", () => {
 				at(START + after);
 				popup = await reopen(popup);
 				expect(step(popup)).toMatchObject({ step: name, sells: false, asksNotPaid: true });
-				const tabs = ui.tabs.length;
-				await forgetProPurchase();
+				const tabs = [...ui.tabs];
+				popup.watch.notPaid();
 				await settle();
 				expect(step(popup), name).toMatchObject({ step: "pro_required", sells: true });
 				expect(await pay()).toBe(true);
-				expect(ui.tabs, name).toHaveLength(tabs + 1);
+				expect(ui.tabs, name).toEqual([...tabs, PRO_STEP_NOT_PAID_URL]);
 				// a new purchase, of which ur.io said nothing yet
 				expect(purchase(), name).toMatchObject({ openedAt: START + after, reportedAt: 0 });
 				await forgetProPurchase();
 				await settle();
 			}
+		});
+
+		it("ur.io hears I haven't paid with one tab, and not when it is old or something newer is waited for", async () => {
+			expect(PRO_STEP_NOT_PAID_URL).toBe("https://ur.io/app/offer?entry=feature_gate&from=extension&not_paid=1");
+			const opened = async (resume = false) => {
+				const before = ui.tabs.length;
+				await pay(resume);
+				return ui.tabs.slice(before);
+			};
+			const say = async () => {
+				popup.watch.notPaid();
+				await settle();
+			};
+			await pay();
+			await say();
+			// a tab that could not open did not say it
+			ui.setWindow(false);
+			expect(await opened()).toEqual([]);
+			ui.setWindow(true);
+			expect(await opened()).toEqual([PRO_STEP_NOT_PAID_URL]);
+			await forgetProPurchase();
+			expect(await opened()).toEqual([PRO_STEP_URL]);
+
+			// a payment that ur.io reports afterwards is not called unpaid by Continue
+			await say();
+			await tell("confirming");
+			ui.closeTab(100 + ui.tabs.length);
+			expect(await opened(true)).toEqual([PRO_STEP_URL]);
+
+			await say();
+			at(START + HOUR);
+			expect(await opened()).toEqual([PRO_STEP_URL]);
 		});
 
 		it("no Pro an hour later: the button is back by itself in a popup that stayed open, in both states", async () => {
@@ -480,7 +512,7 @@ describe("the Pro step, from the sign-in to Connect", () => {
 
 			await pay();
 			expect(step(popup).sells).toBe(false);
-			await forgetProPurchase();
+			popup.watch.notPaid();
 			await settle();
 			expect(step(popup)).toMatchObject({ step: "pro_required", sells: true });
 		});
@@ -511,9 +543,13 @@ describe("the Pro step, from the sign-in to Connect", () => {
 
 		it("a sign-out ends it: the next account sees none of it", async () => {
 			await pay();
+			popup.watch.notPaid();
+			await settle();
+			await tell("confirming");
 			popup.watch.stop();
 			await h.bridge.endFromPopup();
 			expect(purchase()).toBeUndefined();
+			expect(h.chrome.getStored("pro_not_paid")).toBeUndefined();
 			expect(h.chrome.sessionData.has("pro_tab")).toBe(false);
 			expect(h.chrome.alarms.has(ALARM)).toBe(false);
 		});
