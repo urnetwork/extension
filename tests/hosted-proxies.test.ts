@@ -39,6 +39,7 @@ import {
 } from "../src/utils/hosted-proxies";
 import { watchHostedProxies, type HostedProxiesState, type HostedProxiesWatch } from "../src/utils/use-hosted-proxies";
 import { ConnectionManager, type ConnectionStatus } from "../src/utils/connection-manager";
+import { STORAGE_KEY_PROXY_CONNECT_CHECK } from "../src/utils/proxy-health-report";
 import type { ConnectLocation } from "../src/utils/sdk-types";
 
 const JWT = makeJwt({ network_id: NETWORK_ID, network_name: "testnet", user_id: "user-1" });
@@ -339,14 +340,24 @@ describe("the popup's connection manager", () => {
 		expect(errors.filter((error) => error !== null)).toEqual([]);
 	});
 
+	// the background answers a connect once its first check ended, with what it
+	// found (background/index.ts POPUP_CONNECT)
 	it("a connect whose first check finds it: disconnected, never the wait for a provider", async () => {
 		const { manager, statuses, errors } = popup({
-			POPUP_CONNECT: { success: true, view: on },
-			POPUP_CONNECT_CHECK: { health: "pro_required", view: off },
+			POPUP_CONNECT: { success: true, health: "pro_required", view: off },
 		});
 		expect(await manager.connect(location1)).toBe("pro_required");
-		expect(manager.getStatus()).toBe("idle");
-		expect(statuses).not.toContain("waiting");
+		expect(statuses).toEqual(["connecting", "idle"]);
+		expect(errors.filter((error) => error !== null)).toEqual([]);
+	});
+
+	it("opened during that check: the same", async () => {
+		mock.seedStorage({ [STORAGE_KEY_PROXY_CONNECT_CHECK]: true });
+		const { manager, statuses, errors } = popup({
+			POPUP_CONNECT_CHECK: { success: true, health: "pro_required", view: off },
+		});
+		await manager.reattach(on as never);
+		expect(statuses).toEqual(["connecting", "idle"]);
 		expect(errors.filter((error) => error !== null)).toEqual([]);
 	});
 
@@ -487,6 +498,43 @@ for (const browser of ["Chromium (Chrome, Edge)", "Firefox"]) {
 			// later checks have no proxy to check, and say nothing twice
 			await scheduledCheck();
 			expect(ui.tabs).toEqual([PAGE_URL]);
+		});
+
+		// the popup's own connection manager, with this background's answers
+		it.each([
+			["the server refuses it: the Pro step, never the wait for a provider", "pro_required" as const],
+			["a server that says nothing of it: the wait for a provider, as ever", undefined],
+		])("Connect, and no page loads in its first check. %s", async (_name, hosted) => {
+			api.networkProxyList.mockImplementation(async () => proxies(hosted, [clientId(1)]));
+			await load();
+			let now = Date.now();
+			vi.spyOn(Date, "now").mockImplementation(() => now);
+			const statuses: ConnectionStatus[] = [];
+			const errors: Array<string | null> = [];
+			const manager = new ConnectionManager(
+				{ onStatusChange: (s) => statuses.push(s), onProxyChange: () => {}, onError: (e) => errors.push(e) },
+				(message) => send(message),
+			);
+
+			let result: string | undefined;
+			void manager.connect().then((value) => {
+				result = value;
+			});
+			// the check's tries, 2 seconds apart, and its 20 seconds
+			for (let i = 0; i < 12 && result === undefined; i++) {
+				await settle();
+				now += 2_000;
+				await vi.advanceTimersByTimeAsync(2_000);
+			}
+			await settle();
+
+			const refused = hosted === "pro_required";
+			expect(result).toBe(refused ? "pro_required" : "connected");
+			expect(statuses).toEqual(["connecting", refused ? "idle" : "waiting"]);
+			expect(errors.filter((error) => error !== null)).toEqual([]);
+			expect(await proxied()).toBe(!refused);
+			expect((await hostedProxiesView(now)).step.step).toBe(refused ? "pro_required" : "");
+			manager.destroy();
 		});
 
 		it("no word from the server: the proxy stays set and the traffic waits, however long", async () => {
