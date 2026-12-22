@@ -10,7 +10,7 @@ import {
 	type ProOffer,
 	type ProStepName,
 } from "@urnetwork/sdk/client";
-import { getMessage, uiLanguage } from "@/utils/i18n";
+import { getMessage, getPluralMessage, uiLanguage } from "@/utils/i18n";
 import { formatEndDate } from "@/utils/data-plan-alerts";
 import { fillPlaceholders } from "@/utils/out-of-balance";
 import { FREE_APP_URL } from "@/utils/pro-step";
@@ -58,7 +58,10 @@ function words(step: ProStepName, view: HostedProxiesView): { title: string; bod
 const OfferTerms: React.FC<{ offer: ProOffer | null }> = ({ offer }) => {
 	const terms =
 		offer && offer.termsKey !== ""
-			? fillPlaceholders(getMessage(offer.termsKey), proOfferTermsValues(offer, `${uiLanguage()}-u-nu-latn`))
+			? fillPlaceholders(
+					getPluralMessage(offer.termsKey, offer.trialDays),
+					proOfferTermsValues(offer, `${uiLanguage()}-u-nu-latn`),
+				)
 			: getMessage("extension_pro_price_on_site");
 	return (
 		<div className="pro-step-terms" data-testid="pro-step-terms">

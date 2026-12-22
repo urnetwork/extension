@@ -399,6 +399,33 @@ describe("popup connect screen", () => {
 			expect(html).not.toMatch(/\{\w+\}/);
 		});
 
+		// 14 days is the trial the server states. Until 2026-12-22 every number
+		// had the text of one form: Arabic read "14 يوم", the form for a hundred.
+		it("the trial's length with the word its language uses for that number", () => {
+			for (const [locale, trialDays, words] of [
+				["ar", 14, "14 يومًا مجانًا، ثم"],
+				["ar", 3, "3 أيام مجانًا، ثم"],
+				["ar", 1, "يوم واحد مجانًا، ثم"],
+				["ar", 100, "100 يوم مجانًا، ثم"],
+				["ru", 14, "14 дней бесплатно, далее"],
+				["ru", 3, "3 дня бесплатно, далее"],
+				["fr", 1, "1 jour gratuit, puis"],
+				["ja", 14, "14日間無料、その後"],
+				["en", 1, "1 day free, then"],
+				["en", 14, "14 days free, then"],
+			] as const) {
+				mock.setLocale(locale);
+				hosted.view = { ...proRequired, offer: { ...TRIAL_OFFER, trialDays } };
+				expect(render(), `${locale} ${trialDays}`).toContain(words);
+			}
+			mock.setLocale("ar");
+			hosted.view = {
+				...proRequired,
+				offer: { ...TRIAL_OFFER, trialDays: 14, firstYearPrice: 36, termsKey: "offer_terms_first_year" },
+			};
+			expect(render()).toContain("14 يومًا مجانًا، ثم");
+		});
+
 		it("the welcome offer's first year, with and without a trial", () => {
 			hosted.view = { ...proRequired, offer: { ...TRIAL_OFFER, firstYearPrice: 36, termsKey: "offer_terms_first_year" } };
 			expect(render()).toContain("9 days free, then $36 for your first year, then $48/year. Cancel anytime.");

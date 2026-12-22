@@ -116,6 +116,28 @@ async function buildChromeLocales() {
 		});
 	});
 
+	// chrome.i18n has no plurals, and the store hands a plural over as its
+	// "other" form. Its other forms go in beside it as <key>_<category>, for
+	// getPluralMessage (src/utils/i18n.ts).
+	Object.entries(allKeys).forEach(([keyName, keyData]) => {
+		Object.entries(keyData.plurals?.forms ?? {}).forEach(([lang, forms]) => {
+			Object.entries(forms).forEach(([category, message]) => {
+				if (category === "other") return;
+				const formName = `${keyName}_${category}`;
+				if (formName in allKeys) {
+					throw new Error(`build-locales: the store's key ${formName} has the name of a plural form of ${keyName}`);
+				}
+				messagesByLang[lang][formName] = { message, description: keyData.description || "" };
+			});
+		});
+	});
+
+	// each catalog names its own language: the browser shows the English one to a
+	// reader whose language has none
+	Object.entries(messagesByLang).forEach(([lang, messages]) => {
+		messages.catalog_language = { message: lang, description: "The language of this catalog" };
+	});
+
 	// Write to Chrome format
 	const built = [];
 	const skipped = [];
