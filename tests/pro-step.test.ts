@@ -4,7 +4,9 @@
 // in tests/popup-connect-screen.test.ts, and when it sells in the sdk's
 // test/pro_step.test.ts. The rules that matter most:
 // - a plan that could not be read keeps nobody from Connect;
-// - a payment that arrives late never leads to a second purchase;
+// - a payment that arrives late is not offered a second time by itself, and
+//   nobody is kept from paying: "I haven't paid" is there from the start, and
+//   after an hour the button is back;
 // - the extension's sign-in is given to the tab it opened itself, once, and to
 //   no other page;
 // - the welcome offer's time starts with the step in the user's view, and with
@@ -311,7 +313,67 @@ describe("the Pro step, from the sign-in to Connect", () => {
 			expect(step(popup)).toMatchObject({ step: "paying", sells: false, asksNotPaid: true });
 		});
 
-		it("a payment that arrives late is never offered a second time, by any popup, until Pro is seen", async () => {
+		// the time passes with the popup open and in view, a second at a time
+		async function pass(ms: number): Promise<void> {
+			for (let passed = 0; passed < ms; passed += 1000) {
+				vi.advanceTimersByTime(1000);
+				await settle();
+			}
+		}
+
+		it("only opened: I haven't paid is there at once and brings the button back, which opens ur.io again", async () => {
+			await pay();
+			expect(step(popup)).toMatchObject({ step: "paying", sells: false, asksNotPaid: true });
+			await forgetProPurchase();
+			await settle();
+			expect(step(popup)).toMatchObject({ step: "pro_required", sells: true });
+			expect(await pay()).toBe(true);
+			expect(ui.tabs).toEqual([PRO_STEP_URL, PRO_STEP_URL]);
+			expect(purchase()).toMatchObject({ openedAt: START, reportedAt: 0 });
+		});
+
+		it("a payment was reported: I haven't paid is there at once and brings the button back, which opens ur.io again", async () => {
+			for (const [after, name] of [
+				[0, "checking"],
+				[10 * MINUTE, "unconfirmed"],
+			] as const) {
+				at(START);
+				await pay();
+				await tell("confirming");
+				at(START + after);
+				popup = await reopen(popup);
+				expect(step(popup)).toMatchObject({ step: name, sells: false, asksNotPaid: true });
+				const tabs = ui.tabs.length;
+				await forgetProPurchase();
+				await settle();
+				expect(step(popup), name).toMatchObject({ step: "pro_required", sells: true });
+				expect(await pay()).toBe(true);
+				expect(ui.tabs, name).toHaveLength(tabs + 1);
+				// a new purchase, of which ur.io said nothing yet
+				expect(purchase(), name).toMatchObject({ openedAt: START + after, reportedAt: 0 });
+				await forgetProPurchase();
+				await settle();
+			}
+		});
+
+		it("no Pro an hour later: the button is back by itself in a popup that stayed open, in both states", async () => {
+			popup.watch.stop();
+			vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"], now: START });
+			for (const reported of [false, true]) {
+				at(START);
+				popup = await openPopup();
+				await pay();
+				if (reported) await tell("confirming");
+				at(START + HOUR - 5000);
+				await pass(4000);
+				expect(step(popup), String(reported)).toMatchObject({ sells: false, asksNotPaid: true });
+				await pass(31_000);
+				expect(step(popup), String(reported)).toMatchObject({ step: "pro_required", sells: true });
+				popup.watch.stop();
+			}
+		});
+
+		it("a payment that arrives late is not offered a second time by itself, by any popup, for an hour", async () => {
 			await pay();
 			at(START + 5 * MINUTE);
 			await tell("confirming");
@@ -319,14 +381,13 @@ describe("the Pro step, from the sign-in to Connect", () => {
 			for (const [after, name] of [
 				[0, "checking"],
 				[2 * MINUTE, "unconfirmed"],
-				[HOUR, "unconfirmed"],
-				[23 * HOUR, "unconfirmed"],
+				[HOUR - 1, "unconfirmed"],
 			] as const) {
 				at(reportedAt + after);
 				for (const read of ["pro_required", "unread"] as const) {
 					word = read;
 					popup = await reopen(popup);
-					expect(step(popup), `${name} ${read}`).toMatchObject({ step: name, sells: false, asksNotPaid: false });
+					expect(step(popup), `${name} ${read}`).toMatchObject({ step: name, sells: false, asksNotPaid: true });
 				}
 			}
 			// the page that is loaded again does not start the wait over
@@ -350,9 +411,9 @@ describe("the Pro step, from the sign-in to Connect", () => {
 			expect(nextRead()).toBe(5 * MINUTE);
 			await tell("confirming");
 			expect(nextRead()).toBe(MINUTE);
-			at(START + 3 * HOUR);
+			at(START + 10 * MINUTE + HOUR - 1);
 			await alarm();
-			expect(nextRead()).toBe(HOUR);
+			expect(nextRead()).toBe(5 * MINUTE);
 
 			word = "included";
 			h.chrome.alarms.delete(ALARM);
@@ -363,6 +424,19 @@ describe("the Pro step, from the sign-in to Connect", () => {
 			expect(h.chrome.alarms.has(ALARM)).toBe(false);
 			// the user did not connect before, so the browser is not connected for them
 			expect(h.chrome.ownProxyValue()).toBeNull();
+		});
+
+		it("no Pro after the hour, with nobody looking: one last read, and the next popup sells", async () => {
+			await pay();
+			await tell("confirming");
+			popup.watch.stop();
+			at(START + HOUR + 4 * MINUTE);
+			h.chrome.alarms.delete(ALARM);
+			h.api.networkProxyList.mockClear();
+			await alarm();
+			expect(h.api.networkProxyList).toHaveBeenCalledTimes(1);
+			expect(h.chrome.alarms.has(ALARM)).toBe(false);
+			expect(step(await openPopup())).toMatchObject({ step: "pro_required", sells: true });
 		});
 
 		it("ur.io's word that Pro is on has the plan read at once; the word alone makes nobody Pro", async () => {

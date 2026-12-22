@@ -21,7 +21,8 @@ import { Screen } from "./Screen";
 // Connect, and the same one for a user who is signed in. It is a state and no
 // error. It sells with one button, which opens ur.io in a tab; there is no
 // price, trial length or date in it that the server did not send, and no card
-// field. While a purchase is waited for it has no such button at all.
+// field. While a purchase is waited for it has no such button, and from the start
+// a link that brings it back: "I haven't paid".
 //
 // The welcome offer is the one every app shows, in the same words and order: the
 // offer, the first year's price and what follows it, when the offer ends as a

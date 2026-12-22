@@ -4,8 +4,9 @@
 //
 // - What is waited for is kept (STORAGE_KEY_PRO_PURCHASE), for its network
 //   only, so a popup that closed as the tab opened, or that opens again after
-//   the tab was closed, shows the same step. While it is kept the step does
-//   not sell a second time.
+//   the tab was closed, shows the same step. While it is kept, for an hour at
+//   most, the step does not sell a second time by itself. The user's "I haven't
+//   paid" ends it at any time, whatever ur.io said: nobody is kept from paying.
 // - ur.io says over the page bridge what becomes of it (bridge/background.ts
 //   PRO_PURCHASE). That is a hint, for what the popup says and when the plan is
 //   read again; only the server's plan makes the network Pro.
@@ -103,12 +104,12 @@ export async function reportProPurchase(networkId: string, paidNetworkId: string
 /**
  * How long until the background reads the plan again by itself for a purchase
  * that is waited for: a payment usually shows within minutes, and ur.io's word
- * and an open popup have the plan read at once.
+ * and an open popup have the plan read at once. The last of these reads comes
+ * after the wait, so the step sells again on the server's newest word.
  */
 export function proPurchaseReadDelay(purchase: ProPurchase, now: number): number {
 	const waited = now - Math.max(purchase.openedAt, purchase.reportedAt);
-	if (waited < 10 * MINUTE_MS) return MINUTE_MS;
-	return waited < 60 * MINUTE_MS ? 5 * MINUTE_MS : 60 * MINUTE_MS;
+	return waited < 10 * MINUTE_MS ? MINUTE_MS : 5 * MINUTE_MS;
 }
 
 // ── the welcome offer ────────────────────────────────────────────────────────

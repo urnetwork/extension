@@ -516,22 +516,22 @@ describe("popup connect screen", () => {
 			expect(html).not.toContain('data-testid="pro-step-free-app"');
 		});
 
-		it("while a purchase is waited for, nothing sells: paying, checking, unconfirmed", () => {
+		it("while a purchase is waited for nothing sells, and I haven't paid is there: paying, checking, unconfirmed", () => {
 			const waiting = (step: "paying" | "checking" | "unconfirmed") => ({
 				...proRequired,
-				step: { ...NO_PRO_STEP, step, asksNotPaid: step === "paying", askAgainMillis: 1000 },
+				step: { ...NO_PRO_STEP, step, asksNotPaid: true, askAgainMillis: 1000 },
 			});
-			for (const [step, words, main, asks] of [
-				["paying", "extension_pro_finish_on_site", ["Continue"], true],
-				["checking", "payment_confirmation_processing", [], false],
-				["unconfirmed", "purchase_confirmation_timeout", ["Continue"], false],
+			for (const [step, words, main] of [
+				["paying", "extension_pro_finish_on_site", ["Continue"]],
+				["checking", "payment_confirmation_processing", []],
+				["unconfirmed", "purchase_confirmation_timeout", ["Continue"]],
 			] as const) {
 				hosted.view = waiting(step);
 				const html = render();
 				expect(html, step).toContain(`data-pro-step="${step}"`);
 				expect(html, step).toContain(message(words));
 				expect(buttons(html), step).toEqual(main);
-				expect(links(html).includes(message("extension_payment_not_made")), step).toBe(asks);
+				expect(links(html), step).toContain(message("extension_payment_not_made"));
 				for (const key of ["get_pro", "start_free_trial"]) expect(html, step).not.toContain(message(key));
 				expect(html, step).not.toContain('data-testid="pro-step-terms"');
 			}
