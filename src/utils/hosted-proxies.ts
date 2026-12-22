@@ -187,6 +187,7 @@ function parseOffer(value: unknown): ProOffer | null {
 		typeof offer.trialDays === "number" &&
 		typeof offer.currency === "string" &&
 		typeof offer.termsKey === "string" &&
+		typeof offer.noteKey === "string" &&
 		OFFER_BUTTONS.includes(offer.buttonKey)
 		? (offer as ProOffer)
 		: null;
