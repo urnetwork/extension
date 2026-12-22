@@ -3,6 +3,7 @@ import {
 	ConnectionManager,
 	type BlockedProxy,
 	type ConnectResult,
+	type ClientLimitAlert,
 	type ConnectionStatus,
 	type OutOfBalanceAlert,
 } from "./connection-manager";
@@ -15,6 +16,8 @@ interface UseConnectionManagerResult {
 	error: string | null;
 	// the out-of-data alert, kept after a disconnect from it
 	outOfBalance: OutOfBalanceAlert | null;
+	// the device-limit notice, kept after a disconnect from it
+	clientLimit: ClientLimitAlert | null;
 	// who keeps the proxy setting from the extension
 	blocked: BlockedProxy | null;
 	connect: (location?: ConnectLocation) => Promise<ConnectResult>;
@@ -31,6 +34,7 @@ export function useConnectionManager(): UseConnectionManagerResult {
 	const [status, setStatus] = useState<ConnectionStatus>("loading");
 	const [error, setError] = useState<string | null>(null);
 	const [outOfBalance, setOutOfBalance] = useState<OutOfBalanceAlert | null>(null);
+	const [clientLimit, setClientLimit] = useState<ClientLimitAlert | null>(null);
 	const [blocked, setBlocked] = useState<BlockedProxy | null>(null);
 
 	const proxyChangeCbRef = useRef<((config: null) => void) | null>(null);
@@ -48,6 +52,7 @@ export function useConnectionManager(): UseConnectionManagerResult {
 				},
 				onError: setError,
 				onOutOfBalance: setOutOfBalance,
+				onClientLimit: setClientLimit,
 				onBlocked: setBlocked,
 			});
 		}
@@ -66,6 +71,7 @@ export function useConnectionManager(): UseConnectionManagerResult {
 			// a new manager starts from loading; a connect leaves it at once
 			const mgr = getManager();
 			setOutOfBalance(null);
+			setClientLimit(null);
 			setBlocked(null);
 			return mgr.connect(location);
 		},
@@ -82,6 +88,7 @@ export function useConnectionManager(): UseConnectionManagerResult {
 		const mgr = getManager();
 		managerRef.current = null;
 		setOutOfBalance(null);
+		setClientLimit(null);
 		await mgr.endSession();
 	}, [getManager]);
 
@@ -101,6 +108,7 @@ export function useConnectionManager(): UseConnectionManagerResult {
 		status,
 		error,
 		outOfBalance,
+		clientLimit,
 		blocked,
 		connect,
 		disconnect,

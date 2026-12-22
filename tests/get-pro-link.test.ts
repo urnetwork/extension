@@ -6,6 +6,7 @@
 import { describe, expect, it } from "vitest";
 import { PAYWALL_ENTRY_POINTS } from "@urnetwork/sdk";
 import {
+	GET_PRO_CLIENT_LIMIT_URL,
 	GET_PRO_ENTRY_PARAM,
 	GET_PRO_OUT_OF_DATA_URL,
 	GET_PRO_RENEW_URL,
@@ -22,8 +23,12 @@ describe("Get Pro's entry-point marker", () => {
 		expect(GET_PRO_RENEW_URL).toBe("https://ur.io/app/offer?entry=get_pro");
 	});
 
+	it("the device-limit notice: feature_gate, as the apps' client limit notice", () => {
+		expect(GET_PRO_CLIENT_LIMIT_URL).toBe("https://ur.io/app/offer?entry=feature_gate");
+	});
+
 	it("only a value of the sdk's entry points, and only the marker", () => {
-		for (const url of [GET_PRO_OUT_OF_DATA_URL, GET_PRO_RENEW_URL]) {
+		for (const url of [GET_PRO_OUT_OF_DATA_URL, GET_PRO_RENEW_URL, GET_PRO_CLIENT_LIMIT_URL]) {
 			const parsed = new URL(url);
 			expect(`${parsed.origin}${parsed.pathname}`).toBe(GET_PRO_URL);
 			expect([...parsed.searchParams.keys()]).toEqual([GET_PRO_ENTRY_PARAM]);

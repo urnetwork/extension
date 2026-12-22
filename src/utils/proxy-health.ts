@@ -59,6 +59,21 @@
 // passes. The run of failures goes on from there to "unreachable", which the
 // popup shows the same way.
 //
+// The device limit is not a failure of the proxy either (owner approval
+// 2026-12-21). A hosted proxy counts toward the network's concurrent client
+// limit (pro.yml concurrent_clients, 2 on the free plan) when it goes active,
+// so with the network's other devices connected the platform refuses it, and
+// the proxy holds off reconnecting for 15 to 20 minutes. Its checks then fail
+// like an outage's. When a run would report the proxy unanswered or
+// unreachable, it asks the server's proxies list whether the limit holds the
+// install's proxy off (bridge/api.ts proxyClientLimit), and reports
+// "client_limit" in its place, with what the popup offers: Get Pro when UR Pro
+// lifts the limit, else to free a slot. The proxy stays set, as for any
+// failure; the checks go on, and the first that passes ends it. A list that
+// does not come back keeps a client_limit report that holds. A device freed
+// meanwhile lets the proxy back in once its hold ends, which the extension
+// cannot shorten: until then the checks report the wait for a provider.
+//
 // A connect or a disconnect starts the health state afresh (clearProxyHealth).
 // A run that began before it describes a proxy that is no longer there, so it
 // records nothing ("idle").
@@ -79,18 +94,22 @@ import {
 	type BalanceReading,
 } from "./out-of-balance";
 import {
+	STORAGE_KEY_CLIENT_LIMIT,
 	STORAGE_KEY_OUT_OF_BALANCE,
 	STORAGE_KEY_OUT_OF_BALANCE_ENDED_AT,
 	STORAGE_KEY_PROXY_CONNECT_CHECK,
 	STORAGE_KEY_PROXY_HEALTH_REPORT,
 	outOfBalanceEndedAt,
 	outOfBalanceEpisode,
+	parseClientLimitPrompt,
+	proxyHealthReport,
+	type ClientLimitPrompt,
 	type OutOfBalanceEpisode,
 	type OutOfBalancePlan,
 	type ProxyHealthReport,
 } from "./proxy-health-report";
 import { insufficientBalanceNoticeAlerts } from "@urnetwork/sdk/client";
-import { subscriptionBalance } from "../bridge/api";
+import { proxyClientLimit, subscriptionBalance } from "../bridge/api";
 import type { FirefoxGlobal } from "../types/firefox-webext";
 
 export type ProxyHealthSettings = {
@@ -159,8 +178,10 @@ const STORAGE_KEY_CLIENT_ID = "proxy_client_id";
 // failure below the threshold. The popup shows "unanswered" and
 // "unreachable" as waiting for a provider. "skipped": a proxy error right
 // after a counted failure, which starts no check, or a connect check turned
-// off (connectCheckTimeoutMs). An older version also had "fell_back", the
-// proxy taken off with the kill switch off.
+// off (connectCheckTimeoutMs). "client_limit": a run that would report
+// "unanswered" or "unreachable" found the network's device limit holding the
+// proxy off. An older version also had "fell_back", the proxy taken off with
+// the kill switch off.
 export type ProxyHealthOutcome =
 	| "idle"
 	| "healthy"
@@ -168,6 +189,7 @@ export type ProxyHealthOutcome =
 	| "unanswered"
 	| "unreachable"
 	| "out_of_balance"
+	| "client_limit"
 	| "skipped";
 
 // what asked for a check: the one-minute schedule, or a proxy error the
@@ -232,6 +254,7 @@ export async function clearProxyHealth(now: number = Date.now()): Promise<void> 
 		STORAGE_KEY_PROXY_HEALTH_FAILED_AT,
 		STORAGE_KEY_PROXY_FALLBACK_AT,
 		STORAGE_KEY_PROXY_HEALTH_REPORT,
+		STORAGE_KEY_CLIENT_LIMIT,
 		STORAGE_KEY_OUT_OF_BALANCE,
 		STORAGE_KEY_PROXY_CONNECT_CHECK,
 	]);
@@ -278,16 +301,67 @@ async function probe(settings: ProxyHealthSettings, timeoutMs: number = settings
 	}
 }
 
-// tells an open popup (utils/connection-manager.ts); nothing listens otherwise
-function tellPopup(outcome: ProxyHealthOutcome, plan?: OutOfBalancePlan): void {
-	const message = plan ? { type: "PROXY_HEALTH", outcome, plan } : { type: "PROXY_HEALTH", outcome };
+// tells an open popup (utils/connection-manager.ts); nothing listens otherwise.
+// `plan` goes with out_of_balance, `prompt` with client_limit.
+function tellPopup(outcome: ProxyHealthOutcome, plan?: OutOfBalancePlan, prompt?: ClientLimitPrompt): void {
+	const message: Record<string, unknown> = { type: "PROXY_HEALTH", outcome };
+	if (plan) message.plan = plan;
+	if (prompt) message.prompt = prompt;
 	chrome.runtime.sendMessage(message).catch(() => {});
 }
 
 // keeps a failure report for a popup that opens later, then tells an open one
-async function reportFailure(report: Exclude<ProxyHealthReport, "out_of_balance">): Promise<void> {
+async function reportFailure(report: Extract<ProxyHealthReport, "unanswered" | "unreachable">): Promise<void> {
 	await chrome.storage.local.set({ [STORAGE_KEY_PROXY_HEALTH_REPORT]: report });
+	await chrome.storage.local.remove(STORAGE_KEY_CLIENT_LIMIT);
 	tellPopup(report);
+}
+
+// What the device limit offers for the install's proxy, read from the server's
+// proxies list: a prompt while the limit holds the proxy off, "none" when it
+// does not, null when the list did not come back (no jwt, no client, or the
+// api did not answer).
+async function readClientLimit(): Promise<ClientLimitPrompt | "none" | null> {
+	const result = await chrome.storage.local.get(["by_jwt", STORAGE_KEY_CLIENT_ID]);
+	const jwt = result["by_jwt"];
+	const clientId = result[STORAGE_KEY_CLIENT_ID];
+	if (typeof jwt !== "string" || jwt === "" || typeof clientId !== "string" || clientId === "") return null;
+	try {
+		return await proxyClientLimit(jwt, clientId);
+	} catch {
+		return null;
+	}
+}
+
+// Reports a proxy that does not answer: the device limit when the server says
+// the limit holds the install's proxy off, else `report`, the wait for a
+// provider. A list that does not come back keeps a client_limit report that
+// holds, with its prompt, as an unread balance keeps an episode. `current` is
+// false once a connect or disconnect came since the run began; nothing is
+// recorded then ("idle").
+async function reportNoAnswer(
+	report: Extract<ProxyHealthReport, "unanswered" | "unreachable">,
+	current: () => boolean,
+): Promise<ProxyHealthOutcome> {
+	const reading = await readClientLimit();
+	if (!current()) {
+		return "idle";
+	}
+	let prompt: ClientLimitPrompt | null = reading === "none" ? null : reading;
+	if (reading === null && (await proxyHealthReport()) === "client_limit") {
+		const kept = await chrome.storage.local.get(STORAGE_KEY_CLIENT_LIMIT);
+		prompt = parseClientLimitPrompt(kept[STORAGE_KEY_CLIENT_LIMIT]) ?? "remove_client";
+	}
+	if (!prompt) {
+		await reportFailure(report);
+		return report;
+	}
+	await chrome.storage.local.set({
+		[STORAGE_KEY_PROXY_HEALTH_REPORT]: "client_limit",
+		[STORAGE_KEY_CLIENT_LIMIT]: prompt,
+	});
+	tellPopup("client_limit", undefined, prompt);
+	return "client_limit";
 }
 
 /**
@@ -344,6 +418,7 @@ async function holdOutOfBalance(
 		// the episode's notification is posted anew
 		next.notified = false;
 	}
+	await chrome.storage.local.remove(STORAGE_KEY_CLIENT_LIMIT);
 	await chrome.storage.local.set({
 		[STORAGE_KEY_OUT_OF_BALANCE]: next,
 		[STORAGE_KEY_PROXY_HEALTH_REPORT]: "out_of_balance",
@@ -401,6 +476,7 @@ export async function performHealthCheck(
 				STORAGE_KEY_PROXY_HEALTH_FAILURES,
 				STORAGE_KEY_PROXY_HEALTH_FAILED_AT,
 				STORAGE_KEY_PROXY_HEALTH_REPORT,
+				STORAGE_KEY_CLIENT_LIMIT,
 			]);
 			tellPopup("healthy");
 		}
@@ -411,7 +487,8 @@ export async function performHealthCheck(
 }
 
 // What a run whose probe failed comes to: an out-of-balance episode, a failure
-// counted, or, at the threshold, the report that the proxy is unreachable.
+// counted, or, at the threshold, the report that the proxy is unreachable, or
+// the device limit that holds it off (reportNoAnswer).
 // None of them takes the proxy off. `current` is false once a connect or
 // disconnect came since the run began; the run then records nothing ("idle"),
 // since it describes a proxy that is gone, and a failure it counted would
@@ -458,13 +535,12 @@ async function failedRun(
 	// The proxy stays set: a connected browser waits for a provider and never
 	// goes direct on its own (owner rule 2026-12-16). Until then, a kill switch that was off took the proxy off
 	// here. The client is marked failed for the next connect, and the popup is
-	// told the browser is waiting.
+	// told the browser is waiting, or held at the device limit.
 	await markClientFailed();
 	if (!current()) {
 		return "idle";
 	}
-	await reportFailure("unreachable");
-	return "unreachable";
+	return reportNoAnswer("unreachable", current);
 }
 
 // the check in progress, which a request while it runs shares
@@ -481,7 +557,8 @@ let connectCheck: Promise<ProxyHealthOutcome> | null = null;
  * failed run like any (failedRun): out of data starts an out-of-balance
  * episode; otherwise one failure counts, and the proxy stays set with the
  * report "unanswered" (below failuresBeforeUnreachable; at it, "unreachable"),
- * which the next passing check ends. "idle": the proxy is not this
+ * or "client_limit" when the device limit holds the proxy off, which the next
+ * passing check ends. "idle": the proxy is not this
  * extension's, or a connect or disconnect came since.
  *
  * It is the one check at a time: it waits for a check already in progress,
@@ -537,9 +614,7 @@ export function checkAfterConnect(
 			if (!current()) {
 				return "idle";
 			}
-			await chrome.storage.local.set({ [STORAGE_KEY_PROXY_HEALTH_REPORT]: "unanswered" });
-			tellPopup("unanswered");
-			return "unanswered";
+			return reportNoAnswer("unanswered", current);
 		} finally {
 			// a connect or disconnect since removed it, and may have set its own
 			if (current()) {
