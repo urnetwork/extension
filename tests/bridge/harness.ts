@@ -25,8 +25,10 @@ import { installChromeMock, type ChromeMock } from "../chrome-mock";
 import type * as BackgroundModule from "../../src/bridge/background";
 import type {
 	BridgeAuthClientResult,
+	NetworkProxies,
 } from "../../src/bridge/api";
 import type { BridgeSessionRecord } from "../../src/bridge/session";
+import type { ProOffer } from "@urnetwork/sdk/client";
 import { BRIDGE_PORT_NAME } from "../../src/bridge/protocol";
 
 export { BRIDGE_PORT_NAME };
@@ -153,6 +155,8 @@ export type BridgeHarness = {
 		removeNetworkClient: ReturnType<typeof vi.fn>;
 		activeProxyClientIds: ReturnType<typeof vi.fn>;
 		proxyClientLimit: ReturnType<typeof vi.fn>;
+		networkProxyList: ReturnType<typeof vi.fn>;
+		proOffer: ReturnType<typeof vi.fn>;
 		subscriptionBalance: ReturnType<typeof vi.fn>;
 		subscriptionWindows: ReturnType<typeof vi.fn>;
 		issueWelcomeOffer: ReturnType<typeof vi.fn>;
@@ -191,6 +195,10 @@ export async function createBridgeHarness(): Promise<BridgeHarness> {
 	// the device limit's hold on the install's proxy: the list did not come
 	// back, unless a test says what it holds
 	const proxyClientLimit = vi.fn(async (): Promise<"upgrade" | "remove_client" | "none" | null> => null);
+	// the network's proxies with its plan, and what a year of Pro costs:
+	// neither came back, unless a test says what the server answers
+	const networkProxyList = vi.fn(async (): Promise<NetworkProxies | null> => null);
+	const proOffer = vi.fn(async (): Promise<ProOffer | null> => null);
 	// the balance did not come back, unless a test says what it holds
 	const subscriptionBalance = vi.fn(
 		async (): Promise<{ balanceByteCount: number; pro: boolean } | null> => null,
@@ -200,10 +208,13 @@ export async function createBridgeHarness(): Promise<BridgeHarness> {
 	const subscriptionWindows = vi.fn(async (): Promise<unknown[] | null> => null);
 	const issueWelcomeOffer = vi.fn(async (): Promise<unknown | null> => null);
 	vi.doMock("../../src/bridge/api", () => ({
+		WELCOME_OFFER_REFUSED: "refused",
 		authNetworkClient,
 		removeNetworkClient,
 		activeProxyClientIds,
 		proxyClientLimit,
+		networkProxyList,
+		proOffer,
 		subscriptionBalance,
 		subscriptionWindows,
 		issueWelcomeOffer,
@@ -220,6 +231,8 @@ export async function createBridgeHarness(): Promise<BridgeHarness> {
 			removeNetworkClient,
 			activeProxyClientIds,
 			proxyClientLimit,
+			networkProxyList,
+			proOffer,
 			subscriptionBalance,
 			subscriptionWindows,
 			issueWelcomeOffer,

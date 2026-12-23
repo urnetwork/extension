@@ -87,6 +87,8 @@ export type ChromeMock = {
 	// ---- in-memory state ----
 	/** chrome.storage.local backing store */
 	storageData: Map<string, unknown>;
+	/** chrome.storage.session backing store */
+	sessionData: Map<string, unknown>;
 	/** the chrome.proxy.settings value in effect */
 	proxyValue: () => unknown;
 	/** its levelOfControl for this extension */
@@ -177,6 +179,7 @@ export const SYSTEM_PROXY = { mode: "system" };
 
 export function installChromeMock(): ChromeMock {
 	const storageData = new Map<string, unknown>();
+	const sessionData = new Map<string, unknown>();
 	// the precedence layers of the proxy setting, highest first
 	let policyProxy: unknown = null;
 	let priorityExtensionProxy: unknown = null;
@@ -290,13 +293,12 @@ export function installChromeMock(): ChromeMock {
 		return { value: systemProxy, levelOfControl: "controllable_by_this_extension" };
 	}
 
-	function storageGet(keys: string | string[] | null): Record<string, unknown> {
+	function storageGet(keys: string | string[] | null, data = storageData): Record<string, unknown> {
 		const result: Record<string, unknown> = {};
-		const list =
-			keys == null ? [...storageData.keys()] : Array.isArray(keys) ? keys : [keys];
+		const list = keys == null ? [...data.keys()] : Array.isArray(keys) ? keys : [keys];
 		for (const key of list) {
-			if (storageData.has(key)) {
-				result[key] = clone(storageData.get(key));
+			if (data.has(key)) {
+				result[key] = clone(data.get(key));
 			}
 		}
 		return result;
@@ -330,6 +332,17 @@ export function installChromeMock(): ChromeMock {
 						storageData.delete(key);
 					}
 					return dual(undefined as void, callback);
+				},
+			},
+			session: {
+				get: (keys: string | string[] | null) => Promise.resolve(storageGet(keys, sessionData)),
+				set: (items: Record<string, unknown>) => {
+					for (const [key, value] of Object.entries(items)) sessionData.set(key, clone(value));
+					return Promise.resolve();
+				},
+				remove: (keys: string | string[]) => {
+					for (const key of Array.isArray(keys) ? keys : [keys]) sessionData.delete(key);
+					return Promise.resolve();
 				},
 			},
 			onChanged: {
@@ -380,8 +393,10 @@ export function installChromeMock(): ChromeMock {
 		},
 		// SSO (utils/sso.ts): a test replaces launchWebAuthFlow to answer with
 		// the redirect URL; by default the flow is dismissed (no URL). There is
-		// no tabs namespace: the manifest does not request "tabs", and nothing
-		// in the extension uses it.
+		// no tabs namespace: the manifest does not request "tabs". What is used,
+		// chrome.tabs.create, update and onRemoved, needs no permission, and the
+		// code does without (utils/hosted-proxies.ts, utils/pro-step.ts); its tests
+		// add it.
 		identity: {
 			getRedirectURL: (path?: string) => `https://test-extension-id.chromiumapp.org/${path ?? ""}`,
 			launchWebAuthFlow: (_options: unknown, callback?: (responseUrl?: string) => void) => {
@@ -466,6 +481,7 @@ export function installChromeMock(): ChromeMock {
 	return {
 		chrome: installed,
 		storageData,
+		sessionData,
 		proxyValue: () => clone(proxyInEffect().value),
 		levelOfControl: () => proxyInEffect().levelOfControl,
 		setProxyValue: (value: unknown) => {

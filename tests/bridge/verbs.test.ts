@@ -19,7 +19,7 @@ describe("bridge verb dispatch", () => {
 		const res = await app.request("PING");
 		expect(res.ok).toBe(true);
 		// the page keys off the capabilities: an older extension has none
-		expect(res.data).toEqual({ version: "0.0.0-test", setupAuthCode: true, renewSession: true });
+		expect(res.data).toEqual({ version: "0.0.0-test", setupAuthCode: true, renewSession: true, proSignIn: true, proPurchase: true });
 	});
 
 	it("an unknown verb is an explicit error frame, not silence", async () => {

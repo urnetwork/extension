@@ -20,13 +20,20 @@ import {
 	connectFromPopup,
 	disconnectFromPopup,
 	endFromPopup,
+	endRefusedProxy,
 	handleExtensionLocationChange,
+	hostedProxiesAtBrowserStart,
+	hostedProxiesForPopup,
 	initBridge,
 	migrateLegacyMultiIp,
 	migrateToOwnSignIn,
+	openProForPopup,
+	proStepShownForPopup,
 	proxyViewForPopup,
 	signInWithCode,
 } from "../bridge/background";
+import { HOSTED_PROXIES_MESSAGE, tellHostedProxiesEnded } from "../utils/hosted-proxies";
+import { OPEN_PRO_MESSAGE, PRO_STEP_SHOWN_MESSAGE } from "../utils/pro-step";
 import type { ConnectLocation } from "../utils/sdk-types";
 import { initDeviceRpcBridge } from "../bridge/device-rpc";
 import { startSsoFlow } from "../utils/sso";
@@ -101,12 +108,23 @@ onWebRtcSettingChange(() => {
 
 // ── Health check system ───────────────────────────────────────────────────────
 
+// A check never changes the proxy. One that found the server refusing it,
+// because hosted proxies are part of Pro, has it taken off here, and the user
+// told (bridge/background.ts endRefusedProxy).
+async function followOutcome(outcome: ProxyHealthOutcome | null): Promise<void> {
+	if (outcome === "pro_required") {
+		await endRefusedProxy();
+	}
+}
+
 // One check at a time, and a burst of proxy errors counts once
 // (utils/proxy-health.ts requestHealthCheck).
 function healthCheck(trigger: ProxyHealthTrigger): void {
-	requestHealthCheck(trigger).catch((err) => {
-		console.error(`Health check (${trigger}) failed:`, err);
-	});
+	requestHealthCheck(trigger)
+		.then(followOutcome)
+		.catch((err) => {
+			console.error(`Health check (${trigger}) failed:`, err);
+		});
 }
 
 function triggerEarlyHealthCheck(): void {
@@ -131,6 +149,8 @@ chrome.alarms.create(DATA_PLAN_ALERTS_ALARM, { periodInMinutes: DATA_PLAN_ALERTS
 chrome.alarms.onAlarm.addListener((alarm) => {
 	if (alarm.name === HEALTH_ALARM_NAME) {
 		healthCheck("scheduled");
+		// a page that could not open when the proxy came off, tried again
+		tellHostedProxiesEnded().catch(() => {});
 	} else if (alarm.name === DATA_PLAN_ALERTS_ALARM) {
 		dataPlanAlertsCheck();
 	}
@@ -174,6 +194,10 @@ async function connectCheckAnswer(health: Promise<ProxyHealthOutcome | null>): P
 		console.error("Health check (connect) failed:", err);
 		return null;
 	});
+	// before the view: the popup shows the proxy as it then stands
+	await followOutcome(outcome).catch((err) => {
+		console.error("Failed to take off a proxy the server refuses:", err);
+	});
 	return { health: outcome, view: await proxyViewForPopup().catch(() => undefined) };
 }
 
@@ -216,6 +240,16 @@ if ((globalThis as FirefoxGlobal).browser?.proxy?.onRequest) {
 } else {
 	setTimeout(restoreThenMigrate, 2_000);
 }
+
+// The browser started with a saved connection: a proxy that is in question,
+// because hosted proxies are part of Pro, is asked about at once
+// (bridge/background.ts hostedProxiesAtBrowserStart). Any other is checked on
+// the schedule, as ever.
+chrome.runtime.onStartup?.addListener(() => {
+	hostedProxiesAtBrowserStart().catch((err) => {
+		console.error("Failed to read the hosted proxies at the browser's start:", err);
+	});
+});
 
 // SSO's page hands back a sign-in code, which signs the extension in with a
 // session of its own, as the popup's code entry does (bridge/background.ts
@@ -376,6 +410,37 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
 	// ur.io opens loses nothing.
 	if (message.type === OUT_OF_DATA_OFFER_MESSAGE) {
 		outOfDataOffer().then(sendResponse);
+		return true;
+	}
+
+	// The popup opened, or came back into view: the server's word on hosted
+	// proxies is read, and followed (bridge/background.ts hostedProxiesForPopup).
+	// The popup shows what is kept of it (utils/use-hosted-proxies.ts), and is
+	// told as soon as it is known whether the word came back.
+	if (message.type === HOSTED_PROXIES_MESSAGE) {
+		hostedProxiesForPopup((read) => sendResponse({ success: true, read })).catch((err: Error) => {
+			console.error("Failed to read the hosted proxies:", err);
+			sendResponse({ success: false, read: false });
+		});
+		return true;
+	}
+
+	// The Pro step is in the user's view: the network's welcome offer starts now
+	// (utils/pro-step.ts). The popup hears of the price from storage.
+	if (message.type === PRO_STEP_SHOWN_MESSAGE) {
+		void proStepShownForPopup().then(() => sendResponse({ success: true }));
+		return true;
+	}
+
+	// The Pro step's button (utils/pro-step.ts). Here, since the popup closes as
+	// the tab opens.
+	if (message.type === OPEN_PRO_MESSAGE) {
+		openProForPopup(message.resume === true)
+			.catch((err: Error) => {
+				console.error("Failed to open ur.io for Pro:", err);
+				return false;
+			})
+			.then((opened) => sendResponse({ success: opened }));
 		return true;
 	}
 

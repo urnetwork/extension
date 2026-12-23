@@ -80,4 +80,42 @@ describe("SSO via chrome.identity", () => {
 		expect(signInWithCode).not.toHaveBeenCalled();
 		expect(response).toEqual({ success: false, error: "SSO flow failed" });
 	});
+
+	// Someone who makes an account on the page first waits for a code by mail,
+	// or writes a recovery phrase down. Until 2026-12-22 an answer more than
+	// five minutes after the start was dropped, and the popup said nothing.
+	it("takes an answer that took the time of making an account, and none after an hour", async () => {
+		const MINUTE = 60 * 1000;
+		let now = Date.UTC(2030, 0, 31, 12);
+		const clock = vi.spyOn(Date, "now").mockImplementation(() => now);
+		try {
+			for (const [minutes, taken] of [
+				[4, true],
+				[6, true],
+				[60, true],
+				[61, false],
+			] as const) {
+				signInWithCode.mockClear();
+				mock.chrome.identity.launchWebAuthFlow = ((
+					options: { url: string },
+					callback: (responseUrl?: string) => void,
+				) => {
+					const state = new URL(options.url).searchParams.get("state");
+					now += minutes * MINUTE;
+					callback(`https://test-extension-id.chromiumapp.org/sso-complete#code=abc123&state=${state}`);
+				}) as typeof chrome.identity.launchWebAuthFlow;
+
+				const response = await startSso();
+
+				expect(response, `${minutes} minutes`).toEqual(
+					taken ? { success: true } : { success: false, error: "SSO flow failed" },
+				);
+				expect(signInWithCode.mock.calls, `${minutes} minutes`).toEqual(taken ? [["abc123"]] : []);
+				// one answer for one start: nothing of it is kept
+				expect(mock.getStored("sso_state"), `${minutes} minutes`).toBeUndefined();
+			}
+		} finally {
+			clock.mockRestore();
+		}
+	});
 });

@@ -5,7 +5,14 @@
 import { readFileSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { installChromeMock } from "./chrome-mock";
-import { authNetworkClient, removeNetworkClient } from "../src/bridge/api";
+import {
+	authNetworkClient,
+	issueWelcomeOffer,
+	networkProxyList,
+	proOffer,
+	proxyClientLimit,
+	removeNetworkClient,
+} from "../src/bridge/api";
 import { buildAuthParams } from "../src/utils/auth-params";
 
 const packageVersion: string = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")).version;
@@ -108,6 +115,31 @@ describe("bridge authNetworkClient", () => {
 		expect(result.error?.client_limit_exceeded).toBe(false);
 	});
 
+	// a hosted proxy that needs Pro: its reason decides (utils/hosted-proxies.ts),
+	// so it reaches the bridge whatever the status it came with
+	it("keeps the refusal's reason: a 200, or a body with another status", async () => {
+		const error = {
+			message: "Hosted proxies are part of Pro.",
+			client_limit_exceeded: false,
+			upgrade_required: true,
+			reason: "proxy_pro_required",
+		};
+		stubFetch(() => json(200, { error }));
+		expect((await authNetworkClient(buildAuthParams(), "jwt")).error).toEqual(error);
+
+		for (const body of [{ error }, { error: "Hosted proxies are part of Pro.", reason: "proxy_pro_required" }]) {
+			for (const status of [402, 403]) {
+				stubFetch(() => json(status, body));
+				expect((await authNetworkClient(buildAuthParams(), "jwt")).error, String(status)).toMatchObject({
+					message: "Hosted proxies are part of Pro.",
+					reason: "proxy_pro_required",
+				});
+			}
+		}
+		stubFetch(() => json(402, { error: "limit" }));
+		expect((await authNetworkClient(buildAuthParams(), "jwt")).error).not.toHaveProperty("reason");
+	});
+
 	it("resolves a network failure as an error result, without replaying the POST", async () => {
 		const calls = stubFetch(() => {
 			throw new TypeError("Failed to fetch");
@@ -180,5 +212,103 @@ describe("fetchIpInfo", () => {
 		const { fetchIpInfo } = await import("../src/utils/ip-info");
 		await expect(fetchIpInfo()).rejects.toThrow();
 		expect(calls).toHaveLength(1);
+	});
+});
+
+describe("bridge networkProxyList", () => {
+	it("reads the network's proxies with its plan, and answers the device limit from the same list", async () => {
+		const list = {
+			clients: [{ client_id: "mine", client_limit: { client_limit_exceeded: true, upgrade_required: true } }],
+			plan: { pro: false, hosted_proxies: "grace", hosted_proxies_end_time: "2030-01-31T09:00:00Z" },
+		};
+		const calls = stubFetch(() => json(200, list));
+
+		const read = await networkProxyList("network.jwt");
+
+		expect(read).toMatchObject(list);
+		expect(calls.map((call) => [call.method, call.url, call.headers.get("Authorization")])).toEqual([
+			["GET", "https://api.bringyour.com/network/proxies", "Bearer network.jwt"],
+		]);
+		expect(await proxyClientLimit("network.jwt", "mine", read ?? undefined)).toBe("upgrade");
+		expect(calls).toHaveLength(1);
+	});
+
+	it("null when it does not come back", async () => {
+		stubFetch(() => json(500, { error: "no" }));
+		expect(await networkProxyList("jwt")).toBeNull();
+		stubFetch(() => {
+			throw new TypeError("Failed to fetch");
+		});
+		expect(await networkProxyList("jwt")).toBeNull();
+	});
+});
+
+describe("bridge issueWelcomeOffer", () => {
+	const END = Date.UTC(2030, 0, 20);
+	const offer = { state: "active", percent_off: 25, expires_at: new Date(END).toISOString() };
+
+	it("asks once, as the network, with where it is shown, and reads the offer as it stands", async () => {
+		const calls = stubFetch(() => json(200, { offer }));
+		expect(await issueWelcomeOffer("network.jwt", "extension")).toEqual({ state: "active", percentOff: 25, expiresAt: END });
+		expect(calls.map((call) => [call.method, call.url, call.headers.get("Authorization"), call.body])).toEqual([
+			["POST", "https://api.bringyour.com/onboarding/offer/issue", "Bearer network.jwt", { surface: "extension" }],
+		]);
+	});
+
+	it("tells a refusal from an answer that did not come", async () => {
+		for (const message of ["The welcome offer is not available.", "Unknown surface."]) {
+			stubFetch(() => json(200, { error: { message } }));
+			expect(await issueWelcomeOffer("jwt", "extension"), message).toMatchObject({ state: "refused" });
+		}
+		for (const lost of [() => json(429, {}), () => json(500, {}), () => json(200, {})]) {
+			stubFetch(lost);
+			expect(await issueWelcomeOffer("jwt", "extension")).toBeNull();
+		}
+	});
+});
+
+describe("bridge proOffer", () => {
+	const NOW = Date.UTC(2030, 0, 15);
+	const PRICES = { currency: "USD", yearly_usd: 48, yearly_trial_days: 9, offer_eligible: false };
+	const WELCOME = {
+		state: "active",
+		expires_at: new Date(NOW + 1000).toISOString(),
+		percent_off: 25,
+		first_year_usd: 36,
+	};
+
+	it("is the server's price and trial, asked as the network, and the balance is not read for it", async () => {
+		const calls = stubFetch(() => json(200, PRICES));
+		expect(await proOffer("network.jwt", NOW)).toMatchObject({ yearlyPrice: 48, trialDays: 9, buttonKey: "start_free_trial" });
+		expect(calls.map((call) => [call.url, call.headers.get("Authorization")])).toEqual([
+			["https://api.bringyour.com/subscription/stripe/prices", "Bearer network.jwt"],
+		]);
+	});
+
+	it("while checkout applies the welcome offer, the first year's price comes from the balance", async () => {
+		const eligible = { ...PRICES, offer_eligible: true };
+		stubFetch(({ url }) => json(200, url.includes("/stripe/prices") ? eligible : { onboarding_offer: WELCOME }));
+		expect(await proOffer("jwt", NOW)).toMatchObject({
+			firstYearPrice: 36,
+			percentOff: 25,
+			offerEndTime: NOW + 1000,
+			termsKey: "offer_terms_first_year",
+		});
+
+		// a balance that does not come back: no price is said, and Pro is offered all the same
+		stubFetch(({ url }) => (url.includes("/stripe/prices") ? json(200, eligible) : json(500, {})));
+		expect(await proOffer("jwt", NOW)).toMatchObject({ termsKey: "", buttonKey: "start_free_trial" });
+	});
+
+	it("an offer the balance still has, which checkout does not apply, is the regular price", async () => {
+		stubFetch(({ url }) => json(200, url.includes("/stripe/prices") ? PRICES : { onboarding_offer: WELCOME }));
+		expect(await proOffer("jwt", NOW)).toMatchObject({ firstYearPrice: 0, percentOff: 0, termsKey: "plan_terms_yearly" });
+	});
+
+	it("null when the prices do not come back", async () => {
+		stubFetch(() => json(200, { error: { message: "no" } }));
+		expect(await proOffer("jwt", NOW)).toBeNull();
+		stubFetch(() => json(500, {}));
+		expect(await proOffer("jwt", NOW)).toBeNull();
 	});
 });

@@ -74,6 +74,15 @@
 // meanwhile lets the proxy back in once its hold ends, which the extension
 // cannot shorten: until then the checks report the wait for a provider.
 //
+// Neither is a proxy the server refuses because hosted proxies are part of Pro
+// (utils/hosted-proxies.ts). No provider ends that wait, so a failed run asks
+// the server's proxies list, with the balance, and when the list says so the
+// outcome is "pro_required", before any other. The run records nothing and
+// leaves the proxy as it is, as every run does: the background takes it off and
+// tells the user (background/index.ts, bridge/background.ts
+// endRefusedProxy). A list that does not come back, or says nothing of it,
+// changes nothing.
+//
 // A connect or a disconnect starts the health state afresh (clearProxyHealth).
 // A run that began before it describes a proxy that is no longer there, so it
 // records nothing ("idle").
@@ -109,7 +118,8 @@ import {
 	type ProxyHealthReport,
 } from "./proxy-health-report";
 import { insufficientBalanceNoticeAlerts } from "@urnetwork/sdk/client";
-import { proxyClientLimit, subscriptionBalance } from "../bridge/api";
+import { networkProxyList, proxyClientLimit, subscriptionBalance, type NetworkProxies } from "../bridge/api";
+import { isProRequired, noteHostedProxies } from "./hosted-proxies";
 import type { FirefoxGlobal } from "../types/firefox-webext";
 
 export type ProxyHealthSettings = {
@@ -180,8 +190,9 @@ const STORAGE_KEY_CLIENT_ID = "proxy_client_id";
 // after a counted failure, which starts no check, or a connect check turned
 // off (connectCheckTimeoutMs). "client_limit": a run that would report
 // "unanswered" or "unreachable" found the network's device limit holding the
-// proxy off. An older version also had "fell_back", the proxy taken off with
-// the kill switch off.
+// proxy off. "pro_required": the server refuses the network a hosted proxy
+// without Pro; the caller takes the proxy off. An older version also had
+// "fell_back", the proxy taken off with the kill switch off.
 export type ProxyHealthOutcome =
 	| "idle"
 	| "healthy"
@@ -190,6 +201,7 @@ export type ProxyHealthOutcome =
 	| "unreachable"
 	| "out_of_balance"
 	| "client_limit"
+	| "pro_required"
 	| "skipped";
 
 // what asked for a check: the one-minute schedule, or a proxy error the
@@ -272,6 +284,11 @@ export async function failedClientId(): Promise<string | null> {
 	return typeof value === "string" && value !== "" ? value : null;
 }
 
+/** Puts the client in question: the next connect asks whether the server still has it. */
+export async function questionClient(clientId: string): Promise<void> {
+	await chrome.storage.local.set({ [STORAGE_KEY_PROXY_FAILED_CLIENT_ID]: clientId });
+}
+
 /** Forgets the failed client: it was replaced, removed, or the server still has it. */
 export async function clearFailedClient(): Promise<void> {
 	await chrome.storage.local.remove(STORAGE_KEY_PROXY_FAILED_CLIENT_ID);
@@ -284,7 +301,7 @@ async function markClientFailed(): Promise<void> {
 	const result = await chrome.storage.local.get(STORAGE_KEY_CLIENT_ID);
 	const clientId = result[STORAGE_KEY_CLIENT_ID];
 	if (typeof clientId === "string" && clientId !== "") {
-		await chrome.storage.local.set({ [STORAGE_KEY_PROXY_FAILED_CLIENT_ID]: clientId });
+		await questionClient(clientId);
 	}
 }
 
@@ -317,17 +334,33 @@ async function reportFailure(report: Extract<ProxyHealthReport, "unanswered" | "
 	tellPopup(report);
 }
 
+// The server's proxies list, and what it says about hosted proxies being part of
+// Pro, which is kept (utils/hosted-proxies.ts). null: the list did not come
+// back (no jwt, or the api did not answer).
+type ProxiesReading = { list: NetworkProxies; proRequired: boolean };
+async function readProxies(): Promise<ProxiesReading | null> {
+	try {
+		const { by_jwt: jwt } = await chrome.storage.local.get("by_jwt");
+		if (typeof jwt !== "string" || jwt === "") return null;
+		const list = await networkProxyList(jwt);
+		if (!list) return null;
+		return { list, proRequired: isProRequired(await noteHostedProxies(jwt, list)) };
+	} catch {
+		return null;
+	}
+}
+
 // What the device limit offers for the install's proxy, read from the server's
 // proxies list: a prompt while the limit holds the proxy off, "none" when it
 // does not, null when the list did not come back (no jwt, no client, or the
-// api did not answer).
-async function readClientLimit(): Promise<ClientLimitPrompt | "none" | null> {
+// api did not answer). `proxies` is the list when the run read it.
+async function readClientLimit(proxies: ProxiesReading | null): Promise<ClientLimitPrompt | "none" | null> {
 	const result = await chrome.storage.local.get(["by_jwt", STORAGE_KEY_CLIENT_ID]);
 	const jwt = result["by_jwt"];
 	const clientId = result[STORAGE_KEY_CLIENT_ID];
 	if (typeof jwt !== "string" || jwt === "" || typeof clientId !== "string" || clientId === "") return null;
 	try {
-		return await proxyClientLimit(jwt, clientId);
+		return await (proxies ? proxyClientLimit(jwt, clientId, proxies.list) : proxyClientLimit(jwt, clientId));
 	} catch {
 		return null;
 	}
@@ -342,8 +375,9 @@ async function readClientLimit(): Promise<ClientLimitPrompt | "none" | null> {
 async function reportNoAnswer(
 	report: Extract<ProxyHealthReport, "unanswered" | "unreachable">,
 	current: () => boolean,
+	proxies: ProxiesReading | null,
 ): Promise<ProxyHealthOutcome> {
-	const reading = await readClientLimit();
+	const reading = await readClientLimit(proxies);
 	if (!current()) {
 		return "idle";
 	}
@@ -483,10 +517,22 @@ export async function performHealthCheck(
 		return "healthy";
 	}
 
-	return failedRun(failuresBefore, episode, now(), settings, current);
+	return failedRun(failuresBefore, episode, now(), settings, current, await readAccount());
 }
 
-// What a run whose probe failed comes to: an out-of-balance episode, a failure
+// What a failed run asks the server, together: the account's balance, and the
+// network's proxies list. Each null when it did not come back.
+type AccountReading = {
+	balance: { outOfData: boolean; plan: OutOfBalancePlan } | null;
+	proxies: ProxiesReading | null;
+};
+async function readAccount(): Promise<AccountReading> {
+	const [balance, proxies] = await Promise.all([readBalance(), readProxies()]);
+	return { balance, proxies };
+}
+
+// What a run whose probe failed comes to: "pro_required" when the server
+// refuses the network a hosted proxy, an out-of-balance episode, a failure
 // counted, or, at the threshold, the report that the proxy is unreachable, or
 // the device limit that holds it off (reportNoAnswer).
 // None of them takes the proxy off. `current` is false once a connect or
@@ -499,12 +545,16 @@ async function failedRun(
 	at: number,
 	settings: ProxyHealthSettings,
 	current: () => boolean,
+	{ balance, proxies }: AccountReading,
 ): Promise<ProxyHealthOutcome> {
-	// out of data: the proxy is fine, the account is not
-	const balance = await readBalance();
 	if (!current()) {
 		return "idle";
 	}
+	// the server refuses the proxy: no provider, and no data, brings it back
+	if (proxies?.proRequired) {
+		return "pro_required";
+	}
+	// out of data: the proxy is fine, the account is not
 	if (balance?.outOfData) {
 		return holdOutOfBalance(balance.plan, episode, at);
 	}
@@ -540,7 +590,7 @@ async function failedRun(
 	if (!current()) {
 		return "idle";
 	}
-	return reportNoAnswer("unreachable", current);
+	return reportNoAnswer("unreachable", current, proxies);
 }
 
 // the check in progress, which a request while it runs shares
@@ -558,7 +608,8 @@ let connectCheck: Promise<ProxyHealthOutcome> | null = null;
  * episode; otherwise one failure counts, and the proxy stays set with the
  * report "unanswered" (below failuresBeforeUnreachable; at it, "unreachable"),
  * or "client_limit" when the device limit holds the proxy off, which the next
- * passing check ends. "idle": the proxy is not this
+ * passing check ends. "pro_required": the server refuses the network a hosted
+ * proxy. "idle": the proxy is not this
  * extension's, or a connect or disconnect came since.
  *
  * It is the one check at a time: it waits for a check already in progress,
@@ -601,12 +652,14 @@ export function checkAfterConnect(
 			if (!current()) {
 				return "idle";
 			}
+			const account = await readAccount();
 			const outcome = await failedRun(
 				await loadFailures(),
 				await outOfBalanceEpisode(),
 				now(),
 				settings,
 				current,
+				account,
 			);
 			if (outcome !== "failing") {
 				return outcome;
@@ -614,7 +667,7 @@ export function checkAfterConnect(
 			if (!current()) {
 				return "idle";
 			}
-			return reportNoAnswer("unanswered", current);
+			return reportNoAnswer("unanswered", current, account.proxies);
 		} finally {
 			// a connect or disconnect since removed it, and may have set its own
 			if (current()) {
