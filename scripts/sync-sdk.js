@@ -30,8 +30,9 @@ import { sdkWasmSources, sdkWasmStaleReason, writeSdkWasmRecord } from "./sdk-wa
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const SDK_JS = path.resolve(__dirname, "../../sdk/js");
-const WASM = path.join(SDK_JS, "wasm", "sdk.wasm");
-const WASM_EXEC = path.join(SDK_JS, "wasm", "wasm_exec.js");
+const WASM_DIR = path.join(SDK_JS, "wasm");
+const WASM = path.join(WASM_DIR, "sdk.wasm");
+const WASM_EXEC = path.join(WASM_DIR, "wasm_exec.js");
 // What the wasm was built from (gitignored). Here rather than beside the wasm:
 // the build copies that whole folder into the extension (vite.config.ts).
 const WASM_RECORD = path.resolve(__dirname, "..", ".sdk-wasm-sources.json");
@@ -58,10 +59,8 @@ if (!fs.existsSync(path.join(SDK_JS, "node_modules", "@types", "react"))) {
 	fail(`the sdk's dev dependencies are not installed; run \`npm ci --prefix ${SDK_JS}\` first.`);
 }
 
-const haveWasm = fs.existsSync(WASM) && fs.existsSync(WASM_EXEC);
-
 if (process.env.UR_SKIP_SDK_BUILD === "1") {
-	if (!haveWasm) {
+	if (!fs.existsSync(WASM) || !fs.existsSync(WASM_EXEC)) {
 		fail(`no sdk wasm at ${WASM} and UR_SKIP_SDK_BUILD=1 — run \`make -C ${SDK_JS} build_wasm\` first.`);
 	}
 	console.warn("[sync-sdk] UR_SKIP_SDK_BUILD=1: using the sdk wasm as it is, whatever it was built from");
@@ -71,7 +70,7 @@ if (process.env.UR_SKIP_SDK_BUILD === "1") {
 	let why = "Go cannot list its sources";
 	try {
 		sources = sdkWasmSources(SDK_JS);
-		why = haveWasm ? sdkWasmStaleReason(WASM_RECORD, WASM, sources) : "missing";
+		why = sdkWasmStaleReason(WASM_RECORD, WASM_DIR, sources);
 	} catch (error) {
 		// the build below fails for the same reason, and says it in full
 		console.warn(`[sync-sdk] ${String(error.stderr || error.message).trim()}`);
@@ -87,7 +86,7 @@ if (process.env.UR_SKIP_SDK_BUILD === "1") {
 					"built elsewhere, run again with UR_SKIP_SDK_BUILD=1.",
 			);
 		}
-		if (sources) writeSdkWasmRecord(WASM_RECORD, WASM, sources);
+		if (sources) writeSdkWasmRecord(WASM_RECORD, WASM_DIR, sources);
 	}
 }
 

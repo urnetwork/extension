@@ -33,7 +33,9 @@ const jsonObjects = (text) =>
 // its go.mod and every file of its the build compiles or embeds; sdk/js's go.sum
 // and Makefile; the workspace file, when one is in use; and the Go version, which
 // the wasm's glue is paired with. The versions of the modules from Go's cache
-// are in the go.mod files. Throws when Go cannot list the build.
+// are in the go.mod files. WARP_VERSION, which the Makefile links in as the sdk's
+// version, is left out on purpose: only the release sets it, and it builds the
+// wasm itself (UR_SKIP_SDK_BUILD). Throws when Go cannot list the build.
 export function sdkWasmSources(sdkJs) {
 	const go = (...args) =>
 		execFileSync("go", args, {
@@ -44,11 +46,7 @@ export function sdkWasmSources(sdkJs) {
 			stdio: ["ignore", "pipe", "pipe"],
 		});
 	const { GOVERSION, GOWORK } = JSON.parse(go("env", "-json", "GOVERSION", "GOWORK"));
-	const sources = {
-		"go version": GOVERSION,
-		"go.sum": fileDigest(path.join(sdkJs, "go.sum")),
-		Makefile: fileDigest(path.join(sdkJs, "Makefile")),
-	};
+	const sources = { "go version": GOVERSION, Makefile: fileDigest(path.join(sdkJs, "Makefile")) };
 	if (GOWORK && GOWORK !== "off") sources["go.work"] = fileDigest(GOWORK);
 
 	const moduleFiles = new Map();
@@ -64,26 +62,33 @@ export function sdkWasmSources(sdkJs) {
 		}
 	}
 	for (const [modulePath, files] of moduleFiles) sources[modulePath] = sha256(files.sort().join("\n"));
+	// after the listing, which can complete it (GOFLAGS=-mod=mod)
+	sources["go.sum"] = fileDigest(path.join(sdkJs, "go.sum"));
 	return sources;
 }
 
-// The record of a finished build: the wasm it left, and what that was built
-// from. It names the wasm by content, so it says nothing of a wasm that another
-// build put in its place.
-export function writeSdkWasmRecord(recordPath, wasmPath, sources) {
-	fs.writeFileSync(recordPath, `${JSON.stringify({ wasm: fileDigest(wasmPath), sources }, null, 2)}\n`);
+// What the build leaves in sdk/js/wasm: the wasm and the glue it is paired with
+const builtDigests = (wasmDir) => ["sdk.wasm", "wasm_exec.js"].map((name) => fileDigest(path.join(wasmDir, name)));
+
+// The record of a finished build: what it left, and what that was built from. It
+// names the files by content, so it says nothing of a wasm that another build put
+// in their place.
+export function writeSdkWasmRecord(recordPath, wasmDir, sources) {
+	fs.writeFileSync(recordPath, `${JSON.stringify({ built: builtDigests(wasmDir), sources }, null, 2)}\n`);
 }
 
 // Why the wasm is not the one these sources give, in words for the build's log;
 // null when it is.
-export function sdkWasmStaleReason(recordPath, wasmPath, sources) {
+export function sdkWasmStaleReason(recordPath, wasmDir, sources) {
+	const built = builtDigests(wasmDir);
+	if (built.includes("missing")) return "missing";
 	let record;
 	try {
 		record = JSON.parse(fs.readFileSync(recordPath, "utf8"));
 	} catch {
 		return "no record of what it was built from";
 	}
-	if (record.wasm !== fileDigest(wasmPath)) return "not the one this checkout built";
+	if (String(record.built) !== String(built)) return "not the one this checkout built";
 	const names = [...new Set([...Object.keys(record.sources), ...Object.keys(sources)])];
 	const changed = names.filter((name) => record.sources[name] !== sources[name]).sort();
 	return changed.length ? `built before a change in ${changed.join(", ")}` : null;

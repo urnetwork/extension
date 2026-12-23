@@ -81,17 +81,19 @@ echo '// glue' > wasm/wasm_exec.js
 		0o755,
 	);
 
+	const toolPath = `${at("bin")}:${process.env.PATH}:/usr/local/go/bin`;
 	const builds = () => (fs.existsSync(at("make-runs")) ? fs.readFileSync(at("make-runs"), "utf8").trim().split("\n").length : 0);
 	const run = (switches: Record<string, string> = {}) => {
 		const env = { ...process.env };
 		delete env.UR_SKIP_SDK_BUILD;
 		delete env.UR_FORCE_SDK_BUILD;
+		delete env.WARP_VERSION;
 		const before = builds();
 		const result = spawnSync(process.execPath, [at("extension/scripts/sync-sdk.js")], {
 			encoding: "utf8",
 			env: {
 				...env,
-				PATH: `${at("bin")}:${env.PATH}:/usr/local/go/bin`,
+				PATH: toolPath,
 				GOWORK: "off",
 				GOFLAGS: "",
 				GOPROXY: "off",
@@ -116,7 +118,7 @@ echo '// glue' > wasm/wasm_exec.js
 	const wasm = () => fs.readFileSync(at("sdk/js/wasm/sdk.wasm"), "utf8");
 
 	expect(sync().built, "a tree without a wasm builds one").toBe(1);
-	return { at, write, change, setTime, run, sync, wasm };
+	return { at, path: toolPath, write, change, setTime, run, sync, wasm };
 }
 
 describe("the sdk's wasm, before a build of the extension", { timeout: TIMEOUT_MILLIS }, () => {
@@ -167,13 +169,39 @@ describe("the sdk's wasm, before a build of the extension", { timeout: TIMEOUT_M
 		expect(tree.sync().built).toBe(0);
 	});
 
-	it("is rebuilt when another build put its own in place, or its glue is gone", () => {
+	it("is rebuilt when another build put its own in place", () => {
 		const tree = builtTree();
 		tree.write("sdk/js/wasm/sdk.wasm", `${SYMBOLS.join(" ")} of an unknown build`);
 		expect(tree.sync().built).toBe(1);
 		expect(tree.wasm()).not.toContain("unknown build");
+	});
+
+	it("is rebuilt when the glue beside it is gone, or of another build", () => {
+		const tree = builtTree();
 		fs.rmSync(tree.at("sdk/js/wasm/wasm_exec.js"));
 		expect(tree.sync().built).toBe(1);
+		tree.write("sdk/js/wasm/wasm_exec.js", "// glue of another Go\n");
+		expect(tree.sync().built).toBe(1);
+		expect(tree.sync().built, "and once").toBe(0);
+	});
+
+	it("is built once when Go completes go.sum while it lists the sources", () => {
+		const tree = builtTree();
+		const go = spawnSync("sh", ["-c", "command -v go"], { encoding: "utf8", env: { PATH: tree.path } }).stdout.trim();
+		tree.write(
+			"bin/go",
+			`#!/bin/sh
+[ "$1" != list ] || grep -q other go.sum || echo 'example.test/other v1.0.0 h1:${"A".repeat(43)}=' >> go.sum
+exec "${go}" "$@"
+`,
+			0o755,
+		);
+		expect(tree.sync().built).toBe(1);
+		expect(tree.sync().built, "and once").toBe(0);
+	});
+
+	it("is kept for a release's version, which is no source", () => {
+		expect(builtTree().sync({ WARP_VERSION: "2026.1.2+3" }).built).toBe(0);
 	});
 
 	it("stops the extension's build when its own fails, with an older one there, and is tried again", () => {
