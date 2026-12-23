@@ -411,9 +411,9 @@
     "message": "Обліковий запис: {name}",
     "description": "Shown with the plan (Free or Pro) on the Account screen, the plan card and the subscription screen, and in the purchase confirmation: the account (network) the plan belongs to. The argument is the signed-in network's own name. Customers with several accounts could not tell which one held Pro (support inbox 6546)."
   },
-  "plan_terms_first_year_price": {
-    "message": "{first_year_price} за перший рік, потім {yearly_price}/рік. Скасувати можна будь-коли.",
-    "description": "Plan picker terms line for the yearly plan with a first-year offer and no free trial (on Windows and Linux, the welcome offer's terms line when the plan has no trial). {first_year_price} and {yearly_price} are formatted prices, for example $39.99."
+  "plan_terms_first_year_billed_today": {
+    "message": "{first_year_price} списується сьогодні за перший рік, потім {yearly_price}/рік. Скасувати можна будь-коли.",
+    "description": "Price line of the yearly plan without a free trial, with the welcome offer on the first year. {first_year_price} is paid today and {yearly_price} is what each later year costs; both are formatted prices, for example $30 and $40."
   },
   "plan_terms_yearly": {
     "message": "{days} днів безкоштовно, далі {price}/рік. Скасування будь-коли.",
@@ -542,6 +542,14 @@
   "terms_checkbox": {
     "message": "Я погоджуюся з {terms_start}Умовами та Послугами{terms_end} та {privacy_start}Політикою конфіденційності{privacy_end} URnetwork",
     "description": "Label for the terms and conditions acceptance checkbox.\nIt should read like \"I agree to URnetwork's <link>Terms and Services</link> and <link>Privacy Policy</link>\"\n\nThe {terms_start} and {terms_end} markers wrap the \"Terms and Services\" text.\nThe {privacy_start} and {privacy_end} markers wrap the \"Privacy Policy\" text.\n\nPlatform-specific rendering:\n- Web: Replace {terms_start} with <a href=\"/terms\">, {terms_end} with </a>, etc.\n- iOS: Use these markers to identify ranges for NSAttributedString link attributes\n- Android: Use these markers to identify ranges for ClickableSpan\n"
+  },
+  "trial_rule_note": {
+    "message": "Один безкоштовний пробний період на обліковий запис і на картку.",
+    "description": "Small line under the free trial on the plan screen."
+  },
+  "trial_used_account_note": {
+    "message": "У цьому обліковому записі безкоштовний пробний період уже був.",
+    "description": "Small line on the plan screen, in place of the free trial, once the account had its free trial."
   },
   "use_most_stable_provider": {
     "message": "Використовується найстабільніший провайдер",
