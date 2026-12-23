@@ -5,3 +5,5 @@ dist
 dist-firefox
 release
 elements/dist
+# what the sdk wasm was built from (scripts/sdk-wasm-sources.js)
+.sdk-wasm-sources.json

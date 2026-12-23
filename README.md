@@ -74,7 +74,9 @@ The extension builds against the [URnetwork sdk](https://github.com/urnetwork/sd
 checked out beside it, not a published npm package: its TypeScript source
 (`../sdk/js/src`, aliased in `sdk-source.ts`, `tsconfig.app.json` and
 `tsconfig.sdk.json`) and its wasm (`../sdk/js/wasm`, which
-`scripts/sync-sdk.js` builds before every build when it is missing or stale).
+`scripts/sync-sdk.js` builds before every build when it is missing or when a
+source it is compiled from has changed: the sdk's, or that of a module the sdk
+takes from a checkout beside it, such as `../connect`).
 
 ```bash
 git clone git@github.com:urnetwork/sdk.git

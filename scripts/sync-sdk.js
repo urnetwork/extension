@@ -7,27 +7,34 @@
 // (../sdk/js, see sdk-source.ts) — its TS source through vite/tsconfig/vitest
 // aliases, and its wasm from here. The TS needs no build; the wasm does, and
 // it is a gitignored build artifact of the sdk, so this script:
-//   1. builds it (`make -C ../sdk/js build_wasm`) when it is missing or older
-//      than the sdk's Go sources / embedded license list
-//   2. fails the build when the wasm lacks an export the popup calls, so a
-//      stale wasm fails here instead of in a user's browser
+//   1. builds it (`make -C ../sdk/js build_wasm`) when it is missing or not
+//      what the checkouts beside this one give now: the sdk, connect, quic-go
+//      and every other module the build takes from a checkout, by content
+//      (sdk-wasm-sources.js). A build that fails stops the extension's: an
+//      older wasm never stands in for it
+//   2. fails the build when the wasm lacks an export the popup calls, so an
+//      sdk too old for the popup fails here instead of in a user's browser
 //
 // Env (the same switches as mmm/ur.io's sync-sdk.mjs):
-//   UR_SKIP_SDK_BUILD=1   never invoke the Go toolchain: use the existing wasm
-//                         (fail if there is none, warn if it looks stale). The
-//                         release pipeline sets this: it built the wasm itself
-//                         in the same run (build/all/run.sh, sdk/js make package).
+//   UR_SKIP_SDK_BUILD=1   never invoke the Go toolchain: use the existing wasm,
+//                         whatever it was built from (fail if there is none).
+//                         The release pipeline sets this: it built the wasm
+//                         itself in the same run (build/all/run.sh, sdk/js make
+//                         package).
 //   UR_FORCE_SDK_BUILD=1  always rebuild the wasm
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { sdkWasmSources, sdkWasmStaleReason, writeSdkWasmRecord } from "./sdk-wasm-sources.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const SDK_JS = path.resolve(__dirname, "../../sdk/js");
-const SDK_ROOT = path.resolve(SDK_JS, "..");
 const WASM = path.join(SDK_JS, "wasm", "sdk.wasm");
 const WASM_EXEC = path.join(SDK_JS, "wasm", "wasm_exec.js");
+// What the wasm was built from (gitignored). Here rather than beside the wasm:
+// the build copies that whole folder into the extension (vite.config.ts).
+const WASM_RECORD = path.resolve(__dirname, "..", ".sdk-wasm-sources.json");
 
 // URnetworkGetLicenses: the Licenses screen (utils/licenses.ts)
 // URnetworkFilteredLocationsFromResult: the location list (utils/locations.ts)
@@ -51,39 +58,36 @@ if (!fs.existsSync(path.join(SDK_JS, "node_modules", "@types", "react"))) {
 	fail(`the sdk's dev dependencies are not installed; run \`npm ci --prefix ${SDK_JS}\` first.`);
 }
 
-function newestMtime(dir, recurse) {
-	let newest = 0;
-	for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
-		if (["node_modules", "build", "dist", "wasm"].includes(entry.name)) continue;
-		const p = path.join(dir, entry.name);
-		if (entry.isDirectory()) {
-			if (recurse) newest = Math.max(newest, newestMtime(p, true));
-		} else if (entry.name.endsWith(".go") || entry.name === "license.yml" || entry.name === "go.mod") {
-			newest = Math.max(newest, fs.statSync(p).mtimeMs);
-		}
-	}
-	return newest;
-}
-
-// the wasm is compiled from sdk/js and the sdk package above it; license.yml
-// is go:embed-ed into the sdk package (the Licenses screen)
 const haveWasm = fs.existsSync(WASM) && fs.existsSync(WASM_EXEC);
-const stale =
-	haveWasm &&
-	Math.max(newestMtime(SDK_JS, true), newestMtime(SDK_ROOT, false)) > fs.statSync(WASM).mtimeMs;
 
 if (process.env.UR_SKIP_SDK_BUILD === "1") {
 	if (!haveWasm) {
 		fail(`no sdk wasm at ${WASM} and UR_SKIP_SDK_BUILD=1 — run \`make -C ${SDK_JS} build_wasm\` first.`);
 	}
-	if (stale) console.warn("[sync-sdk] the sdk wasm is older than its sources; UR_SKIP_SDK_BUILD=1, using it as-is");
-} else if (!haveWasm || stale || process.env.UR_FORCE_SDK_BUILD === "1") {
-	const why = !haveWasm ? "missing" : stale ? "stale" : "forced";
-	console.log(`[sync-sdk] building the sdk wasm (${why}): make -C ${SDK_JS} build_wasm`);
+	console.warn("[sync-sdk] UR_SKIP_SDK_BUILD=1: using the sdk wasm as it is, whatever it was built from");
+} else {
+	// read before the build, so that a source changed during it counts as changed
+	let sources = null;
+	let why = "Go cannot list its sources";
 	try {
-		execFileSync("make", ["build_wasm"], { cwd: SDK_JS, stdio: "inherit" });
-	} catch {
-		fail("the sdk wasm build failed (it needs the Go toolchain: GOOS=js GOARCH=wasm).");
+		sources = sdkWasmSources(SDK_JS);
+		why = haveWasm ? sdkWasmStaleReason(WASM_RECORD, WASM, sources) : "missing";
+	} catch (error) {
+		// the build below fails for the same reason, and says it in full
+		console.warn(`[sync-sdk] ${String(error.stderr || error.message).trim()}`);
+	}
+	if (process.env.UR_FORCE_SDK_BUILD === "1") why = "forced";
+	if (why) {
+		console.log(`[sync-sdk] building the sdk wasm (${why}): make -C ${SDK_JS} build_wasm`);
+		try {
+			execFileSync("make", ["build_wasm"], { cwd: SDK_JS, stdio: "inherit" });
+		} catch {
+			fail(
+				"the sdk wasm build failed. It needs the Go toolchain (GOOS=js GOARCH=wasm); with a wasm\n" +
+					"built elsewhere, run again with UR_SKIP_SDK_BUILD=1.",
+			);
+		}
+		if (sources) writeSdkWasmRecord(WASM_RECORD, WASM, sources);
 	}
 }
 
