@@ -242,3 +242,86 @@ a:hover {
 	margin-top: 4px;
 	color: var(--pro-step-quiet);
 }
+
+/* The official "Sign in with URnetwork" button (popup/components/SignInButton.tsx).
+   Its sizes and colors are the button kit's, in the variant for dark surfaces:
+   the sign-in screen is dark in both schemes. The label is in the middle, with
+   the 8px around it that the kit asks for. */
+.ur-signin {
+	display: grid;
+	grid-template-columns: minmax(8px, 1fr) auto minmax(8px, 1fr);
+	align-items: center;
+	box-sizing: border-box;
+	width: 100%;
+	height: 44px;
+	padding: 0;
+	border: 1px solid rgba(16, 16, 16, 0.14);
+	border-radius: 12px;
+	background: #f8f8f8;
+	color: #101010;
+	font-size: 15px;
+	font-weight: 600;
+	line-height: 1;
+	white-space: nowrap;
+	cursor: pointer;
+}
+
+.ur-signin:hover {
+	background: #ececec;
+}
+
+.ur-signin:active {
+	background: #dedede;
+}
+
+/* the ring's place (24px) and 8px before it: a long label, Czech or French,
+   gives way a few pixels, and the button keeps its size */
+.ur-signin[aria-busy="true"] {
+	grid-template-columns: minmax(8px, 1fr) auto minmax(32px, 1fr);
+	background: #f8f8f8;
+	cursor: default;
+}
+
+.ur-signin:focus-visible {
+	outline: 2px solid #0099ff;
+	outline-offset: 2px;
+}
+
+.ur-signin-label {
+	grid-column: 2;
+	display: flex;
+	align-items: center;
+	gap: 9px;
+}
+
+.ur-signin-logo {
+	flex: none;
+	width: auto;
+	height: 16px;
+}
+
+.ur-signin-ring {
+	grid-column: 3;
+	justify-self: end;
+	box-sizing: border-box;
+	width: 14px;
+	height: 14px;
+	margin-inline-end: 10px;
+	border: 2px solid currentColor;
+	border-top-color: transparent;
+	border-radius: 50%;
+	opacity: 0.65;
+	animation: ur-signin-turn 0.8s linear infinite;
+}
+
+@keyframes ur-signin-turn {
+	to {
+		transform: rotate(360deg);
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.ur-signin-ring {
+		animation-duration: 3s;
+	}
+}

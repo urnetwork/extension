@@ -4,6 +4,7 @@ import { getMessage } from "@/utils/i18n";
 import { useAuth } from "@urnetwork/sdk/react";
 import { codeSignInFailure, codeSignInFailureText } from "@/utils/code-sign-in";
 import { useCodeSignIn } from "@/utils/use-code-sign-in";
+import SignInButton from "./SignInButton";
 
 interface JWTReceivedMessage {
 	type: "JWT_RECEIVED";
@@ -103,16 +104,9 @@ const AuthInitial: React.FC = () => {
 				</h1>
 				<p className="text-sm opacity-50 mb-6">{getMessage("with_urnetwork")}</p>
 
-				{/* SSO Login button */}
-				<UrButton
-					onClick={handleSsoLogin}
-					loading={ssoLoading}
-					disabled={ssoLoading}
-					fullWidth
-					className="mb-4"
-				>
-					Login with SSO
-				</UrButton>
+				<div className="mb-4">
+					<SignInButton onClick={handleSsoLogin} busy={ssoLoading} />
+				</div>
 
 				{/* Divider */}
 				<div className="flex items-center gap-3 mb-4">
