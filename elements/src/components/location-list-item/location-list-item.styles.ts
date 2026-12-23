@@ -7,7 +7,14 @@ export const locationListStyles = css`
 		box-sizing: border-box;
 	}
 
+	/* a button with none of a button's looks, so the keyboard reaches the row */
 	.location-list-item {
+		margin: 0;
+		border: 0;
+		background: none;
+		font: inherit;
+		color: inherit;
+		text-align: start;
 		display: flex;
 		align-items: center;
 		justify-content: space-between;
@@ -29,6 +36,12 @@ export const locationListStyles = css`
 			var(--ur-color-black, #101010),
 			#fff 2%
 		);
+	}
+
+	/* inside the row: the list around it clips */
+	.location-list-item:focus-visible {
+		outline: 2px solid var(--ur-color-focus, #d6e6f4);
+		outline-offset: -2px;
 	}
 
 	.leading-list-item-content {
