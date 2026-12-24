@@ -2,6 +2,8 @@ import { html, LitElement } from "lit";
 import { customElement, property, query } from "lit/decorators.js";
 import { menuStyles } from "./menu.styles";
 
+// A menu under its button. An item, the button, a click outside and Escape
+// close it.
 @customElement("ur-menu")
 export class Menu extends LitElement {
 	static styles = menuStyles;
@@ -17,12 +19,14 @@ export class Menu extends LitElement {
 
 	connectedCallback() {
 		super.connectedCallback();
-		document.addEventListener("click", this._handleDocumentClick);
+		document.addEventListener("click", this._handleDocumentClick, true);
+		document.addEventListener("keydown", this._handleKeyDown);
 	}
 
 	disconnectedCallback() {
 		super.disconnectedCallback();
-		document.removeEventListener("click", this._handleDocumentClick);
+		document.removeEventListener("click", this._handleDocumentClick, true);
+		document.removeEventListener("keydown", this._handleKeyDown);
 	}
 
 	private _handleButtonClick = (e: Event) => {
@@ -38,10 +42,20 @@ export class Menu extends LitElement {
 		e.stopPropagation();
 	};
 
-	private _handleDocumentClick = () => {
-		if (this.open) {
-			this.open = false;
-		}
+	// A click outside closes the menu and presses nothing underneath
+	private _handleDocumentClick = (e: Event) => {
+		if (!this.open || e.composedPath().includes(this)) return;
+		e.preventDefault();
+		e.stopPropagation();
+		this.open = false;
+	};
+
+	// Escape closes the menu alone: the browser closes the whole popup on one
+	// that the page leaves to it. The focus never left the button.
+	private _handleKeyDown = (e: KeyboardEvent) => {
+		if (!this.open || e.key !== "Escape" || e.defaultPrevented || e.isComposing) return;
+		e.preventDefault();
+		this.open = false;
 	};
 
 	private _handleMenuItemClick = () => {
