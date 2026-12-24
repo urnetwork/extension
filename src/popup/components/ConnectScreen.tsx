@@ -1023,7 +1023,7 @@ const ToggleSwitch: React.FC<{
 		onClick={onToggle}
 		disabled={disabled || enabled === null}
 		aria-label={label}
-		className="relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none disabled:opacity-50 disabled:cursor-not-allowed"
+		className="relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ur-color-focus)] disabled:opacity-50 disabled:cursor-not-allowed"
 		style={{
 			backgroundColor: enabled ? "var(--ur-color-green, #22c55e)" : "var(--color-surface-3, #3f3f46)",
 		}}

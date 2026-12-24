@@ -26,9 +26,9 @@ export class MenuItem extends LitElement {
 
 	render() {
 		return html`
-			<div class="menu-item-content" @click=${this._handleClick}>
+			<button type="button" class="menu-item-content" ?disabled=${this.disabled} @click=${this._handleClick}>
 				<slot></slot>
-			</div>
+			</button>
 		`;
 	}
 }

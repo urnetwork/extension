@@ -24,7 +24,7 @@ export const menuButtonStyles = css`
 	}
 
 	.button:focus-visible {
-		outline: 2px solid var(--ur-color-focus, #000000);
+		outline: 2px solid var(--ur-color-focus, #d6e6f4);
 		outline-offset: 2px;
 	}
 `;
