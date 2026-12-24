@@ -52,8 +52,13 @@ export class Menu extends LitElement {
 
 	// Escape closes the menu alone: the browser closes the whole popup on one
 	// that the page leaves to it. An item with the focus is about to be hidden,
-	// so the focus goes back to the button.
+	// so the focus goes back to the button. A held key repeats: the repeats of the
+	// Escape that closed the menu are not the browser's either.
 	private _handleKeyDown = (e: KeyboardEvent) => {
+		if (e.key === "Escape" && e.repeat) {
+			e.preventDefault();
+			return;
+		}
 		if (!this.open || e.key !== "Escape" || e.defaultPrevented || e.isComposing) return;
 		e.preventDefault();
 		if (e.composedPath().includes(this)) {

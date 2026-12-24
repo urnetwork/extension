@@ -44,7 +44,9 @@ describe("the popup's menu", () => {
 	it("closes with Escape, and the popup stays", () => {
 		expect(send("keydown", { key: "Escape" }).taken).toBe(true);
 		expect(menu.open).toBe(false);
-		// closed, Escape is the browser's: it closes the popup
+		// the key is still held: its repeats don't close the popup either
+		expect(send("keydown", { key: "Escape", repeat: true }).taken).toBe(true);
+		// closed, a new Escape is the browser's: it closes the popup
 		expect(send("keydown", { key: "Escape" }).taken).toBe(false);
 	});
 
