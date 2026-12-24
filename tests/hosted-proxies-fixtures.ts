@@ -36,6 +36,7 @@ export const TRIAL_OFFER: ProOffer = {
 	trialDays: 9,
 	buttonKey: "start_free_trial",
 	termsKey: "plan_terms_yearly",
+	noteKey: "trial_rule_note",
 };
 
 /** The same without a trial. */
@@ -44,6 +45,7 @@ export const PLAIN_OFFER: ProOffer = {
 	trialDays: 0,
 	buttonKey: "get_pro",
 	termsKey: "plan_terms_yearly_billed_today",
+	noteKey: "",
 };
 
 /** The same with the welcome offer until `end`. */
