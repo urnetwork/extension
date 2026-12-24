@@ -5,7 +5,7 @@
 // document (lit's node build), against the events a document would send it.
 import { LitElement } from "lit";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { Menu } from "@urnetwork/elements/components";
+import { Menu, MenuButton } from "@urnetwork/elements/components";
 
 let page: EventTarget;
 let menu: Menu;
@@ -46,6 +46,21 @@ describe("the popup's menu", () => {
 		expect(menu.open).toBe(false);
 		// closed, Escape is the browser's: it closes the popup
 		expect(send("keydown", { key: "Escape" }).taken).toBe(false);
+	});
+
+	it("gives the focus back to its button on Escape in an item, and leaves it elsewhere", () => {
+		const inner = { focus: vi.fn() };
+		const button = new MenuButton();
+		Object.assign(button, { renderRoot: { querySelector: (what: string) => (what === "button" ? inner : null) } });
+		const slot = { assignedElements: () => [button] };
+		Object.assign(menu, { renderRoot: { querySelector: (what: string) => (what === ".menu-button-slot" ? slot : null) } });
+		send("keydown", { key: "Escape", composedPath: () => [page] });
+		expect(menu.open).toBe(false);
+		expect(inner.focus).not.toHaveBeenCalled();
+		menu.open = true;
+		send("keydown", { key: "Escape", composedPath: () => [menu, page] });
+		expect(menu.open).toBe(false);
+		expect(inner.focus).toHaveBeenCalledOnce();
 	});
 
 	it("leaves other keys, and an input method's Escape", () => {
