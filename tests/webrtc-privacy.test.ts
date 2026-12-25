@@ -65,7 +65,7 @@ describe("WebRTC while the extension's proxy is set", () => {
 		// the same module registry as the bridge the harness loaded
 		privacy = await import("../src/utils/privacy-settings");
 		({ proxyManager } = await import("../src/utils/proxy-manager"));
-		h.chrome.seedStorage({ by_jwt: JWT, network_name: "testnet" });
+		h.chrome.seedSignIn(JWT);
 		let next = 1;
 		h.api.authNetworkClient.mockImplementation(async () => provisioned(next++));
 	});

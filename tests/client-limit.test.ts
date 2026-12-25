@@ -61,7 +61,7 @@ describe("the health check at the device limit", () => {
 
 	beforeEach(async () => {
 		h = await createBridgeHarness();
-		h.chrome.seedStorage({ by_jwt: JWT });
+		h.chrome.seedSignIn(JWT);
 		h.api.authNetworkClient.mockImplementation(async () => provisioned(1));
 		health = await import("../src/utils/proxy-health");
 		clock = minuteSchedule(health);
@@ -169,7 +169,7 @@ describe("the popup at the device limit", () => {
 
 	beforeEach(async () => {
 		h = await createBridgeHarness();
-		h.chrome.seedStorage({ by_jwt: JWT });
+		h.chrome.seedSignIn(JWT);
 		let next = 1;
 		h.api.authNetworkClient.mockImplementation(async () => provisioned(next++));
 		health = await import("../src/utils/proxy-health");

@@ -72,7 +72,7 @@ describe("popup connection manager", () => {
 
 	beforeEach(async () => {
 		h = await createBridgeHarness();
-		h.chrome.seedStorage({ by_jwt: JWT });
+		h.chrome.seedSignIn(JWT);
 		let next = 1;
 		h.api.authNetworkClient.mockImplementation(async () => provisioned(next++));
 		forwarded = 0;
@@ -86,6 +86,7 @@ describe("popup connection manager", () => {
 		const alerts: Array<OutOfBalanceAlert | null> = [];
 		const blocks: Array<BlockedProxy | null> = [];
 		const sent: string[] = [];
+		const signIns: boolean[] = [];
 		const failure = async (error: unknown, code: unknown) => ({
 			success: false,
 			error,
@@ -97,6 +98,7 @@ describe("popup connection manager", () => {
 				onStatusChange: (s) => statuses.push(s),
 				onProxyChange: () => {},
 				onError: (m) => errors.push(m),
+				onSignInRequired: (required) => signIns.push(required),
 				onOutOfBalance: (a) => alerts.push(a),
 				onBlocked: (b) => blocks.push(b),
 			},
@@ -125,7 +127,7 @@ describe("popup connection manager", () => {
 				return undefined;
 			},
 		);
-		return { manager, statuses, errors, alerts, blocks, sent };
+		return { manager, statuses, errors, alerts, blocks, sent, signIns };
 	}
 
 	// what the popup opens with (background/index.ts GET_VPN_STATE)
@@ -157,6 +159,21 @@ describe("popup connection manager", () => {
 
 		expect(popup.manager.getStatus()).toBe("loading");
 		expect(popup.statuses).toEqual([]);
+	});
+
+	it("a connect that needs a new sign-in says so, and the next one with it does not", async () => {
+		h.chrome.restartBrowser();
+		const { manager, errors, signIns } = popupManager();
+
+		expect(await manager.connect()).toBe("failed");
+		expect(manager.getStatus()).toBe("error");
+		expect(errors.at(-1)).toBe(message("api_error_sign_in_again"));
+		expect(signIns).toEqual([false, true]);
+
+		h.chrome.seedSignIn(JWT);
+		expect(await manager.connect()).toBe("connected");
+		expect(errors.at(-1)).toBeNull();
+		expect(signIns).toEqual([false, true, false]);
 	});
 
 	it("provisions the one client with the kept connect options", async () => {

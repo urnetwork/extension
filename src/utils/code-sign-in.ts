@@ -1,16 +1,16 @@
 // The popup's sign-in with a code: its code entry, and SSO, whose page hands
 // back a code. The background redeems the code for a sign-in of the
 // extension's own (bridge/background.ts signInWithCode, utils/own-sign-in.ts),
-// so the request id and the stored identity live there and a popup that closes
+// so the request id and the sign-in live there and a popup that closes
 // mid-way loses nothing; it answers how it went, and the popup says a refusal
 // in the store's words.
 import { SESSION_LIMIT_REACHED_CODE } from "@urnetwork/sdk/client";
 import { getMessage } from "./i18n";
-import { AUTH_CODE_REFUSED, POPUP_CODE_SIGN_IN, SIGNED_OUT } from "./own-sign-in";
+import { AUTH_CODE_REFUSED, POPUP_CODE_SIGN_IN } from "./own-sign-in";
 
 /** The background's answer to POPUP_CODE_SIGN_IN. */
 export type CodeSignInAnswer =
-	| { success: true; jwt: string; networkName?: string }
+	| { success: true }
 	| { success: false; code?: string; error?: string };
 
 /**
@@ -29,12 +29,8 @@ export async function requestCodeSignIn(
 ): Promise<CodeSignInAnswer> {
 	try {
 		const answer = (await send({ type: POPUP_CODE_SIGN_IN, authCode })) as Record<string, unknown> | null;
-		if (answer?.success === true && typeof answer.jwt === "string" && answer.jwt) {
-			return {
-				success: true,
-				jwt: answer.jwt,
-				networkName: typeof answer.networkName === "string" ? answer.networkName : undefined,
-			};
+		if (answer?.success === true) {
+			return { success: true };
 		}
 		return { success: false, code: typeof answer?.code === "string" ? answer.code : undefined };
 	} catch {
@@ -64,16 +60,4 @@ export function codeSignInFailureText(failure: CodeSignInFailure | null): string
 		default:
 			return null;
 	}
-}
-
-/**
- * Calls `listener` when the background signs the extension out on its own (a
- * renewal the server rejected); returns the unsubscribe.
- */
-export function onSignedOut(listener: () => void): () => void {
-	const onMessage = (message: unknown) => {
-		if ((message as { type?: unknown } | null)?.type === SIGNED_OUT) listener();
-	};
-	chrome.runtime.onMessage.addListener(onMessage);
-	return () => chrome.runtime.onMessage.removeListener(onMessage);
 }

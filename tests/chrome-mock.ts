@@ -7,7 +7,7 @@
 //
 // Semantics mirrored from real chrome where the code under test depends on
 // them:
-//   • storage.local get/set/remove support BOTH the promise and the callback
+//   • storage.local and storage.session get/set/remove support BOTH the promise and the callback
 //     form (proxy-manager uses callbacks, the bridge uses await).
 //   • storage values round-trip through structuredClone, like the real
 //     serialization boundary, so tests catch accidental object aliasing.
@@ -87,6 +87,8 @@ export type ChromeMock = {
 	// ---- in-memory state ----
 	/** chrome.storage.local backing store */
 	storageData: Map<string, unknown>;
+	/** chrome.storage.session backing store */
+	sessionData: Map<string, unknown>;
 	/** the chrome.proxy.settings value in effect */
 	proxyValue: () => unknown;
 	/** its levelOfControl for this extension */
@@ -117,6 +119,8 @@ export type ChromeMock = {
 	// ---- listener registries ----
 	onConnectListeners: Array<(port: chrome.runtime.Port) => void>;
 	onAlarmListeners: Array<(alarm: chrome.alarms.Alarm) => void>;
+	onInstalledListeners: Array<() => void>;
+	onStartupListeners: Array<() => void>;
 	onStorageChangedListeners: StorageChangeListener[];
 	/** chrome.runtime.onMessage listeners (an extension page's); tests deliver to them */
 	onMessageListeners: Array<(message: unknown) => void>;
@@ -141,7 +145,18 @@ export type ChromeMock = {
 	// ---- helpers ----
 	seedStorage: (items: Record<string, unknown>) => void;
 	getStored: (key: string) => unknown;
+	/** signed in with `jwt`, as src/utils/network-credential.ts holds a sign-in */
+	seedSignIn: (jwt: string) => void;
+	/** the network token the extension holds; fails when one is stored */
+	heldToken: () => unknown;
+	/** the browser restarted: chrome.storage.session is empty */
+	restartBrowser: () => void;
 };
+
+// the claims of a synthetic token (tests/bridge/harness.ts makeJwt)
+function claimsOf(jwt: string): Record<string, unknown> {
+	return JSON.parse(Buffer.from(jwt.split(".")[1], "base64url").toString("utf8")) as Record<string, unknown>;
+}
 
 // the sender of a message from the extension's popup (chrome.runtime.getURL below)
 export const POPUP_SENDER = Object.freeze({
@@ -177,6 +192,7 @@ export const SYSTEM_PROXY = { mode: "system" };
 
 export function installChromeMock(): ChromeMock {
 	const storageData = new Map<string, unknown>();
+	const sessionData = new Map<string, unknown>();
 	// the precedence layers of the proxy setting, highest first
 	let policyProxy: unknown = null;
 	let priorityExtensionProxy: unknown = null;
@@ -194,6 +210,8 @@ export function installChromeMock(): ChromeMock {
 
 	const onConnectListeners: Array<(port: chrome.runtime.Port) => void> = [];
 	const onAlarmListeners: Array<(alarm: chrome.alarms.Alarm) => void> = [];
+	const onInstalledListeners: Array<() => void> = [];
+	const onStartupListeners: Array<() => void> = [];
 	const onStorageChangedListeners: StorageChangeListener[] = [];
 	const onMessageListeners: Array<(message: unknown) => void> = [];
 	const onMessageExternalListeners: ChromeMock["onMessageExternalListeners"] = [];
@@ -290,17 +308,36 @@ export function installChromeMock(): ChromeMock {
 		return { value: systemProxy, levelOfControl: "controllable_by_this_extension" };
 	}
 
-	function storageGet(keys: string | string[] | null): Record<string, unknown> {
+	function storageGet(
+		data: Map<string, unknown>,
+		keys: string | string[] | null,
+	): Record<string, unknown> {
 		const result: Record<string, unknown> = {};
-		const list =
-			keys == null ? [...storageData.keys()] : Array.isArray(keys) ? keys : [keys];
+		const list = keys == null ? [...data.keys()] : Array.isArray(keys) ? keys : [keys];
 		for (const key of list) {
-			if (storageData.has(key)) {
-				result[key] = clone(storageData.get(key));
+			if (data.has(key)) {
+				result[key] = clone(data.get(key));
 			}
 		}
 		return result;
 	}
+
+	const storageArea = (data: Map<string, unknown>) => ({
+		get: (keys: string | string[] | null, callback?: (items: Record<string, unknown>) => void) =>
+			dual(storageGet(data, keys), callback),
+		set: (items: Record<string, unknown>, callback?: () => void) => {
+			for (const [key, value] of Object.entries(items)) {
+				data.set(key, clone(value));
+			}
+			return dual(undefined as void, callback);
+		},
+		remove: (keys: string | string[], callback?: () => void) => {
+			for (const key of Array.isArray(keys) ? keys : [keys]) {
+				data.delete(key);
+			}
+			return dual(undefined as void, callback);
+		},
+	});
 
 	// promise form when no callback is passed, callback form otherwise —
 	// matching MV3 chrome
@@ -314,24 +351,8 @@ export function installChromeMock(): ChromeMock {
 
 	const chromeMock = {
 		storage: {
-			local: {
-				get: (
-					keys: string | string[] | null,
-					callback?: (items: Record<string, unknown>) => void,
-				) => dual(storageGet(keys), callback),
-				set: (items: Record<string, unknown>, callback?: () => void) => {
-					for (const [key, value] of Object.entries(items)) {
-						storageData.set(key, clone(value));
-					}
-					return dual(undefined as void, callback);
-				},
-				remove: (keys: string | string[], callback?: () => void) => {
-					for (const key of Array.isArray(keys) ? keys : [keys]) {
-						storageData.delete(key);
-					}
-					return dual(undefined as void, callback);
-				},
-			},
+			local: storageArea(storageData),
+			session: storageArea(sessionData),
 			onChanged: {
 				addListener: (listener: StorageChangeListener) => {
 					onStorageChangedListeners.push(listener);
@@ -351,6 +372,16 @@ export function installChromeMock(): ChromeMock {
 			sendMessage: (message: unknown) => {
 				runtimeMessages.push(clone(message));
 				return Promise.resolve(undefined);
+			},
+			onInstalled: {
+				addListener: (listener: () => void) => {
+					onInstalledListeners.push(listener);
+				},
+			},
+			onStartup: {
+				addListener: (listener: () => void) => {
+					onStartupListeners.push(listener);
+				},
 			},
 			onConnect: {
 				addListener: (listener: (port: chrome.runtime.Port) => void) => {
@@ -466,6 +497,7 @@ export function installChromeMock(): ChromeMock {
 	return {
 		chrome: installed,
 		storageData,
+		sessionData,
 		proxyValue: () => clone(proxyInEffect().value),
 		levelOfControl: () => proxyInEffect().levelOfControl,
 		setProxyValue: (value: unknown) => {
@@ -500,6 +532,8 @@ export function installChromeMock(): ChromeMock {
 		},
 		onConnectListeners,
 		onAlarmListeners,
+		onInstalledListeners,
+		onStartupListeners,
 		onStorageChangedListeners,
 		onMessageListeners,
 		onMessageExternalListeners,
@@ -521,5 +555,20 @@ export function installChromeMock(): ChromeMock {
 			}
 		},
 		getStored: (key: string) => clone(storageData.get(key)),
+		seedSignIn: (jwt: string) => {
+			const { network_id, user_id, network_name, guest_mode } = claimsOf(jwt);
+			storageData.set("signed_in_network", {
+				networkId: network_id ?? null,
+				userId: user_id ?? null,
+				networkName: network_name ?? null,
+				guestMode: Boolean(guest_mode),
+			});
+			sessionData.set("by_jwt", jwt);
+		},
+		heldToken: () => {
+			if (storageData.has("by_jwt")) throw new Error("the network token is in chrome.storage.local");
+			return clone(sessionData.get("by_jwt"));
+		},
+		restartBrowser: () => sessionData.clear(),
 	};
 }

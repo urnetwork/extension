@@ -20,7 +20,6 @@ vi.mock("@/utils/use-provider-list-enhanced", () => ({
 		retry: () => {},
 	}),
 }));
-vi.mock("@urnetwork/sdk/react", () => ({ useAuth: () => ({ clearAuth: () => {} }) }));
 
 let ConnectScreen: FC;
 

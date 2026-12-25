@@ -18,11 +18,13 @@ import {
 	UrSelectedLocation,
 	UrText,
 } from "@urnetwork/elements/react";
-import { useAuth } from "@urnetwork/sdk/react";
 import { useNavigate } from "react-router-dom";
 import { getMessage, locationDisplayName } from "@/utils/i18n";
 import type { ConnectLocation } from "@/utils/sdk-types";
 import { chromeStorageAdapter } from "@/utils/storage-adapter";
+import { forgetSignIn } from "@/utils/network-credential";
+import { STORAGE_KEY_SELECTED_LOCATION, storedConnectLocation } from "@/utils/stored-location";
+import { useSignIn } from "@/utils/use-sign-in";
 import { fetchIpInfo, type IpInfo } from "@/utils/ip-info";
 import { REACHABLE, addressChanged, reachabilityAfterIpCheck, reachabilityAtStatus } from "@/utils/ip-reachability";
 import { useConnectionManager } from "@/utils/use-connection-manager";
@@ -45,8 +47,6 @@ import {
 	type GeoSyncPosition,
 } from "@/content/geo-protocol";
 
-const STORAGE_KEY_LOCATION = "selected_connect_location";
-
 // a stored setting not read yet
 const UNREAD: SettingToggleState = { value: null, saving: false, failed: false };
 
@@ -66,11 +66,12 @@ function listKey(location: ConnectLocation): string {
 }
 
 export const ConnectScreen: React.FC = () => {
-	const { clearAuth } = useAuth();
+	const { tokenHeld } = useSignIn();
 	const navigate = useNavigate();
 	const {
 		status,
 		error: connectionError,
+		signInRequired,
 		outOfBalance,
 		clientLimit,
 		blocked,
@@ -246,17 +247,10 @@ export const ConnectScreen: React.FC = () => {
 
 				const [vpnResponse, storedLocation] = await Promise.all([
 					chrome.runtime.sendMessage({ type: "GET_VPN_STATE" }),
-					chromeStorageAdapter.getItem(STORAGE_KEY_LOCATION),
+					storedConnectLocation(),
 				]);
 				if (cancelled) return;
-				if (storedLocation) {
-					try {
-						setSelectedLocation(JSON.parse(storedLocation));
-					} catch {
-						await chromeStorageAdapter.removeItem(STORAGE_KEY_LOCATION);
-					}
-				}
-				if (cancelled) return;
+				if (storedLocation) setSelectedLocation(storedLocation);
 				const answer = vpnResponse as { success?: boolean; state?: { enabled?: boolean }; view?: ProxyView } | undefined;
 				// an older background answers without a view
 				view = answer?.view ?? (answer?.success
@@ -304,7 +298,10 @@ export const ConnectScreen: React.FC = () => {
 	// A failed connect tries again by itself when the network changes, as
 	// Retry does (utils/network-retry.ts). The user's own Retry starts the
 	// count over.
-	const networkRetry = useNetworkRetry(status === "error" && connectionError !== null, status === "connected", () => {
+	const connectFailed = status === "error" && connectionError !== null && !signInRequired;
+	// a connect that needs a new sign-in, until there is one
+	const askSignIn = signInRequired && !tokenHeld;
+	const networkRetry = useNetworkRetry(connectFailed, status === "connected", () => {
 		void handleConnect(selectedLocation ?? undefined);
 	});
 
@@ -315,13 +312,13 @@ export const ConnectScreen: React.FC = () => {
 	// ── location selection ────────────────────────────────────────────────────
 
 	// stores the displayed pick (the background reads it on an older version's
-	// upgrade, bridge/background.ts storedPopupLocation)
+	// upgrade, utils/stored-location.ts)
 	const showLocation = useCallback(async (location: ConnectLocation | null) => {
 		setSelectedLocation(location);
 		if (location) {
-			await chromeStorageAdapter.setItem(STORAGE_KEY_LOCATION, JSON.stringify(location));
+			await chromeStorageAdapter.setItem(STORAGE_KEY_SELECTED_LOCATION, JSON.stringify(location));
 		} else {
-			await chromeStorageAdapter.removeItem(STORAGE_KEY_LOCATION);
+			await chromeStorageAdapter.removeItem(STORAGE_KEY_SELECTED_LOCATION);
 		}
 	}, []);
 
@@ -397,16 +394,28 @@ export const ConnectScreen: React.FC = () => {
 		return () => chrome.runtime.onMessage.removeListener(onMessage);
 	}, []);
 
+	// The sign-in screen (AppRoutes.tsx). While the proxy carries nothing, SSO's
+	// page can't load, so the browser is disconnected first, as the button's
+	// note says.
+	const handleSignInAgain = useCallback(async () => {
+		if (status === "waiting" || status === "out_of_balance" || status === "client_limit") {
+			await disconnect();
+		}
+		navigate("/sign-in");
+	}, [status, disconnect, navigate]);
+
 	// ── logout ───────────────────────────────────────────────────────────────
 	const handleLogout = useCallback(async () => {
 		setIsLoggingOut(true);
 		// the install's hosted proxy client belongs to the network logging out,
-		// connected or not: the background takes the proxy off and removes it
+		// connected or not: the background takes the proxy off, removes it, and
+		// forgets the sign-in
 		await endSession();
-		await chromeStorageAdapter.removeItem(STORAGE_KEY_LOCATION);
-		clearAuth();
+		// also when the background did not answer
+		await chromeStorageAdapter.removeItem(STORAGE_KEY_SELECTED_LOCATION);
+		await forgetSignIn();
 		setIsLoggingOut(false);
-	}, [endSession, clearAuth]);
+	}, [endSession]);
 
 	// ── render ───────────────────────────────────────────────────────────────
 	if (isLoggingOut) {
@@ -436,6 +445,8 @@ export const ConnectScreen: React.FC = () => {
 	// the proxy stays set, as for any failure, and the device-limit notice says
 	// why pages don't load; Disconnect is the user's
 	const isClientLimit = status === "client_limit";
+	// the proxy is set and carries nothing
+	const isHeld = isWaiting || isOutOfBalance || isClientLimit;
 	const isBlocked = status === "blocked";
 	// the browser is set to the extension's proxy, so Disconnect takes it off;
 	// another extension holding the setting over the extension's own value is
@@ -517,6 +528,11 @@ export const ConnectScreen: React.FC = () => {
 						<MenuItem className="text-left" onMenuItemClick={() => navigate("/licenses")}>
 							<UrText>{getMessage("licenses")}</UrText>
 						</MenuItem>
+						{!tokenHeld && !isHeld && (
+							<MenuItem className="text-left" onMenuItemClick={handleSignInAgain}>
+								<UrText>{getMessage("sign_in")}</UrText>
+							</MenuItem>
+						)}
 						<MenuItem className="text-left" onMenuItemClick={handleLogout}>
 							<UrText>{getMessage("sign_out")}</UrText>
 						</MenuItem>
@@ -561,7 +577,7 @@ export const ConnectScreen: React.FC = () => {
 							<UrText>{getMessage("disconnect")}</UrText>
 						</UrButton>
 					) : (
-						<UrButton onClick={() => handleConnect()} loading={isConnecting} disabled={isConnecting} fullWidth>
+						<UrButton onClick={() => handleConnect(selectedLocation ?? undefined)} loading={isConnecting} disabled={isConnecting} fullWidth>
 							<UrText>{getMessage("connect")}</UrText>
 						</UrButton>
 					)}
@@ -574,6 +590,12 @@ export const ConnectScreen: React.FC = () => {
 						>
 							{getMessage("extension_waiting_for_provider_held")}
 						</p>
+					)}
+
+					{/* what the wait is for can't be read without the token: the account
+					    may be out of data, or the device limit reached */}
+					{isWaiting && !tokenHeld && !askSignIn && (
+						<SignInAgain text={getMessage("extension_waiting_sign_in")} disconnects={true} onSignIn={handleSignInAgain} />
 					)}
 
 					{webRtcNotHeld && (
@@ -606,11 +628,17 @@ export const ConnectScreen: React.FC = () => {
 
 					{dataPlanAlerts.proEnding && <ProEndingBanner alert={dataPlanAlerts.proEnding} />}
 
+					{askSignIn && connectionError && (
+						<SignInAgain text={connectionError} disconnects={isHeld} onSignIn={handleSignInAgain} />
+					)}
+
 					{keptProxyError && (
 						<div className="mt-2 flex flex-col gap-1">
-							<span className="text-xs" style={{ color: "var(--ur-color-coral)" }}>
-								{connectionError}
-							</span>
+							{!signInRequired && (
+								<span className="text-xs" style={{ color: "var(--ur-color-coral)" }}>
+									{connectionError}
+								</span>
+							)}
 							{keptLocationNote && (
 								<span className="text-xs opacity-70">{getMessage("extension_location_unchanged")}</span>
 							)}
@@ -623,7 +651,7 @@ export const ConnectScreen: React.FC = () => {
 						</p>
 					)}
 
-					{status === "error" && connectionError && (
+					{connectFailed && (
 						<div className="mt-2 flex items-center gap-2">
 							<span className="text-xs flex-1" style={{ color: "var(--ur-color-coral)" }}>
 								{connectionError}
@@ -948,6 +976,28 @@ const RegionGroupedList: React.FC<{
 				)}
 			</div>
 		))}
+	</div>
+);
+
+// A line that asks for a new sign-in, with its button. `disconnects`: the
+// button takes the proxy off first, and the line says so.
+const SignInAgain: React.FC<{ text: string; disconnects: boolean; onSignIn: () => void }> = ({
+	text,
+	disconnects,
+	onSignIn,
+}) => (
+	<div className="mt-2 flex items-center gap-2" data-testid="sign-in-again">
+		<div className="flex-1 flex flex-col gap-1">
+			<span className="text-xs" style={{ color: "var(--ur-color-yellow-light)" }}>
+				{text}
+			</span>
+			{disconnects && (
+				<span className="text-xs opacity-70">{getMessage("out_of_data_buy_data_disconnect_note")}</span>
+			)}
+		</div>
+		<UrButton variant="secondary" onClick={onSignIn}>
+			<UrText variant="small">{getMessage("sign_in")}</UrText>
+		</UrButton>
 	</div>
 );
 

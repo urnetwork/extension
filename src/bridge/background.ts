@@ -30,27 +30,38 @@
 //     created with its own sign-in. The extension redeems it (one request id;
 //     the same code and id sent once more only when the answer was lost) and
 //     checks the sign-in (not a guest's, of networkId when given) before
-//     anything changes; only then is the old identity torn down and the new
-//     one stored. A failure leaves the old identity as it was and throws a
-//     code the page branches on: auth_code_refused, session_limit_reached or
-//     wrong_network. An older page's SETUP {jwt} still hands over the page's
-//     own token, which shares the page's session.
+//     anything changes; only then does the new one replace the old: another
+//     account's is torn down, and the same account signing in again keeps its
+//     hosted proxy and stays connected. A failure leaves the old identity as
+//     it was and throws a code the page branches on: auth_code_refused,
+//     session_limit_reached or wrong_network. An older page's SETUP {jwt}
+//     still hands over the page's own token, which shares the page's session.
 //   RENEW_SESSION — renews the extension's own token now and answers {status:
 //     renewed | no_session | signed_out}. signed_out: the server rejected the
 //     renewal (the sign-in was revoked in Sessions, or expired), and the
 //     extension signed out locally, as its popup's sign-out does.
+//   CONNECT and SET_LOCATION need the token for a new hosted proxy only.
+//     Without one at hand they answer sign_in_required, and SETUP with a code
+//     signs the extension in again.
 //   REFRESH_JWT {byJwt} — an older page's push after a payment. The page's
 //     token is never adopted: the extension renews its own instead and
 //     answers refreshed (no_session and wrong_network as before), so the page
 //     does not fall back to SETUP {jwt}.
+// The token is held for the browser's session only, and who is signed in is
+// stored (utils/network-credential.ts). After a restart the extension is
+// signed in without a token: GET_STATUS and GET_USER answer the user, the
+// hosted proxy goes on, connects and disconnects, and only what asks the
+// server about the account needs a new sign-in.
 // The extension renews its token itself on an alarm (OWN_SESSION_RENEW_ALARM)
 // at networkTokenRenewalTime of the token, set whenever by_jwt changes and at
 // service worker start; a renewal that did not come back is tried again after
 // renewRetryMs. An install from before, which holds ur.io's token, moves to a
-// session of its own by itself (migrateToOwnSignIn), and leaves ur.io's alone. Its popup's sign-out, and a setup that replaces its sign-in,
-// sign its own session out on the server before its token is forgotten, best
-// effort and bounded, so a signed-out extension does not stay listed as a live
-// session.
+// session of its own by itself (migrateToOwnSignIn), and leaves ur.io's alone;
+// so does one that stored its own token, whose session is then signed out.
+// Its popup's sign-out, and a setup that replaces its sign-in, sign its own
+// session out on the server, bounded, so a signed-out extension does not stay
+// listed as a live session; one that could not be signed out then waits for
+// the network's next token (endEarlierSessions).
 //
 // The one hosted proxy client (owner, 2026-11-05: a single client per
 // extension). The first connect provisions one hosted proxy client
@@ -109,9 +120,10 @@ import { extensionApiClient } from "../utils/api-client";
 import {
 	OWN_SESSION_RENEW_ALARM,
 	OWN_SIGN_IN_MIGRATION_ALARM,
-	SIGNED_OUT,
+	SIGN_IN_REQUIRED,
 	STORAGE_KEY_OWN_SESSION_ID,
 	STORAGE_KEY_OWN_SIGN_IN_MIGRATION,
+	UNTAGGED_OWN_SESSION,
 	defaultOwnSignInSettings,
 	migrateOwnSignIn,
 	migrationDue,
@@ -124,6 +136,18 @@ import {
 	type OwnSignInMigrationState,
 } from "../utils/own-sign-in";
 import type { CodeSignInAnswer } from "../utils/code-sign-in";
+import {
+	STORAGE_KEY_NETWORK_TOKEN,
+	STORAGE_KEY_SIGNED_IN_NETWORK,
+	addEarlierSession,
+	earlierSessionIds,
+	forgetSignIn,
+	networkToken,
+	removeEarlierSessions,
+	signedInNetwork,
+	storeSignIn,
+} from "../utils/network-credential";
+import { STORAGE_KEY_SELECTED_LOCATION, storedConnectLocation } from "../utils/stored-location";
 import {
 	loadBridgeSession,
 	saveBridgeSession,
@@ -168,9 +192,6 @@ const STORAGE_KEY_CLIENT_ID = "proxy_client_id";
 // (migrateLegacyMultiIp).
 const STORAGE_KEY_MULTI_CLIENT_IDS = "multi_ip_client_ids";
 const MULTI_IP_SLOTS_KEY = "multi_ip_slots";
-// the popup's displayed pick (popup/components/ConnectScreen.tsx), stored as
-// JSON by the popup and as an object by persistLocation
-const STORAGE_KEY_SELECTED_LOCATION = "selected_connect_location";
 
 const ownSignInSettings = defaultOwnSignInSettings();
 
@@ -200,28 +221,21 @@ function serialize<T>(fn: () => Promise<T>): Promise<T> {
 	return next;
 }
 
-async function getJwt(): Promise<string | null> {
-	const result = await chrome.storage.local.get("by_jwt");
-	return typeof result.by_jwt === "string" && result.by_jwt ? result.by_jwt : null;
-}
-
 function jwtNetworkId(jwt: string | null): string | null {
 	const networkId = jwt ? parseJwtClaims(jwt)?.network_id : null;
 	return typeof networkId === "string" && networkId !== "" ? networkId : null;
 }
 
+// who is signed in, also without a token at hand
 async function getUser(): Promise<BridgeUser> {
-	const result = await chrome.storage.local.get(["by_jwt", "network_name"]);
-	const jwt = result.by_jwt;
-	if (typeof jwt !== "string" || !jwt) return null;
-	const claims = parseJwtClaims(jwt);
-	const storedName = typeof result.network_name === "string" ? result.network_name : null;
-	return {
-		networkId: typeof claims?.network_id === "string" ? claims.network_id : null,
-		networkName:
-			typeof claims?.network_name === "string" ? claims.network_name : storedName,
-		guestMode: Boolean(claims?.guest_mode),
-	};
+	const network = await signedInNetwork();
+	return (
+		network && {
+			networkId: network.networkId,
+			networkName: network.networkName,
+			guestMode: network.guestMode,
+		}
+	);
 }
 
 // the proxy the browser is given for a saved client
@@ -353,6 +367,11 @@ type ConnectOutcome =
 // it is this network's and runs at `location`, else a new client at `location`
 // that replaces it.
 //
+// Without a token at hand (utils/network-credential.ts) the saved client is
+// applied also when a token would ask the server about it, or replace it: it
+// may carry the browser still. Any other connect is then refused with
+// SIGN_IN_REQUIRED and leaves the browser as it was.
+//
 // The saved client is applied at once. Any other connect asks the operator's
 // api first: whether the server still has a saved client the health check
 // found unreachable (savedClientRemoved), and for a new client
@@ -375,8 +394,9 @@ type ConnectOutcome =
 // placeholder proxy (127.0.0.1:2) held the requests instead; the owner chose
 // the saved client's proxy over it the same day.
 async function connectInternal(location: ConnectLocation | undefined): Promise<ConnectOutcome> {
-	const jwt = await getJwt();
-	if (!jwt) {
+	const network = await signedInNetwork();
+	const jwt = await networkToken();
+	if (!network) {
 		return {
 			ok: false,
 			error: "The extension is not set up with a network.",
@@ -391,19 +411,28 @@ async function connectInternal(location: ConnectLocation | undefined): Promise<C
 		const refusal = PROXY_CONTROL_REFUSALS[control];
 		return { ok: false, error: refusal.message, code: refusal.code };
 	}
-	const networkId = jwtNetworkId(jwt);
+	const networkId = network.networkId;
 
 	const record = await loadBridgeSession();
 	const saved =
 		record &&
-		!record.replaceOnConnect &&
+		!(record.replaceOnConnect && jwt) &&
 		(!record.networkId || record.networkId === networkId) &&
 		recordLocationKey(record) === connectLocationKey(location)
 			? record
 			: null;
-	// the saved client, with no question for the server: applied at once
-	if (saved && !(await savedClientInQuestion(saved))) {
+	// the saved client, with no question for the server, or none to ask it
+	// with: applied at once
+	if (saved && (!jwt || !(await savedClientInQuestion(saved)))) {
 		return applySavedClient(saved, jwt, networkId);
+	}
+	if (!jwt) {
+		// an older ur.io page shows the sentence as it is
+		return {
+			ok: false,
+			error: "Sign in to the extension again, then try once more.",
+			code: SIGN_IN_REQUIRED,
+		};
 	}
 
 	// the api is asked before there is a proxy of the connect's own: the saved
@@ -471,7 +500,7 @@ async function savedClientRemoved(record: BridgeSessionRecord, jwt: string): Pro
 // The saved client, applied again: nothing is provisioned.
 async function applySavedClient(
 	record: BridgeSessionRecord,
-	jwt: string,
+	jwt: string | null,
 	networkId: string | null,
 ): Promise<ConnectOutcome> {
 	await proxyManager.enable(savedProxyConfig(record));
@@ -681,7 +710,7 @@ async function disconnectInternal(
 ): Promise<BridgeSessionInfo> {
 	closeAllDeviceRpcConnections("device session disconnected");
 	await chrome.alarms.clear(RENEW_ALARM);
-	const jwt = jwtOverride !== undefined ? jwtOverride : await getJwt();
+	const jwt = jwtOverride !== undefined ? jwtOverride : await networkToken();
 
 	try {
 		await proxyManager.disable();
@@ -704,7 +733,7 @@ async function disconnectInternal(
 // identity is changing (setup) or ending (logout), and the client belongs to
 // the network it leaves.
 async function endInternal(reason: string, jwtOverride?: string | null): Promise<BridgeSessionInfo> {
-	const jwt = jwtOverride !== undefined ? jwtOverride : await getJwt();
+	const jwt = jwtOverride !== undefined ? jwtOverride : await networkToken();
 	const record = await loadBridgeSession();
 	const storedClientId = await chromeStorageAdapter.getItem(STORAGE_KEY_CLIENT_ID);
 	// written down before the record goes, so a release that fails, or a worker
@@ -721,9 +750,11 @@ async function endInternal(reason: string, jwtOverride?: string | null): Promise
 	return session;
 }
 
-// Replaces the extension's identity with `jwt`: `own` for a sign-in the
+// Replaces the extension's sign-in with `jwt`: `own` for a sign-in the
 // extension redeemed itself (its session is marked, STORAGE_KEY_OWN_SESSION_ID),
-// else a token a page handed over, whose session is the page's.
+// else a token a page handed over, whose session is the page's. Another
+// account's sign-in is torn down first, with its token. The same account
+// signing in again keeps the hosted proxy, and the browser stays connected.
 async function setupInternal(
 	jwt: string,
 	networkName: string | undefined,
@@ -738,35 +769,36 @@ async function setupInternal(
 		throw new Error("Guest sessions cannot set up the extension.");
 	}
 
-	// tear down any existing session under the OLD identity before replacing it
-	const oldJwt = await getJwt();
-	await endInternal("setup", oldJwt);
+	const heldJwt = await networkToken();
+	const before = await signedInNetwork();
+	const sameAccount =
+		before !== null &&
+		before.networkId !== null &&
+		before.networkId === claims.network_id &&
+		(before.userId === null || before.userId === claims.user_id);
+	if (!sameAccount) {
+		// tear down any existing session under the OLD identity before replacing it
+		await endInternal("setup", heldJwt);
+	}
 	// the old sign-in is over: its own session is signed out on the server,
 	// unless it is the one being set up again
-	if (oldJwt && sessionIdOf(oldJwt) !== sessionIdOf(jwt)) {
-		await revokeOwnSessionInternal(oldJwt);
+	if (!heldJwt || sessionIdOf(heldJwt) !== sessionIdOf(jwt)) {
+		await listOwnSession(heldJwt);
+		if (!sameAccount && heldJwt) {
+			await endEarlierSessions(heldJwt, { held: true });
+		}
+	}
+	if (!sameAccount) {
+		await forgetSignIn();
 	}
 
-	const storageData: Record<string, string> = { by_jwt: jwt };
-	const name =
-		networkName ?? (typeof claims.network_name === "string" ? claims.network_name : undefined);
-	if (name) {
-		storageData.network_name = name;
-	}
-	if (own) {
-		storageData[STORAGE_KEY_OWN_SESSION_ID] = ownSessionMark(jwt);
-	} else {
-		await chrome.storage.local.remove(STORAGE_KEY_OWN_SESSION_ID);
-	}
 	// a new identity starts any migration afresh: a sign-in of its own needs
 	// none, and a page's token is tried at once (migrateToOwnSignIn)
 	await endMigrationState();
-	await chrome.storage.local.set(storageData);
-
-	// keep the popup in sync
-	chrome.runtime
-		.sendMessage({ type: "JWT_RECEIVED", jwt, networkName: name })
-		.catch(() => {});
+	await storeSignIn(jwt, { own, networkName });
+	if ((await endEarlierSessions(jwt)) === "ended" && sameAccount) {
+		await replaceEndedClient(jwt);
+	}
 
 	const user = await getUser();
 	broadcast("USER_CHANGED", { user });
@@ -775,18 +807,16 @@ async function setupInternal(
 
 // SETUP with a sign-in code: the code is redeemed for a sign-in of the
 // extension's own and checked before anything changes (utils/own-sign-in.ts);
-// only then is the old identity torn down and the new one stored. A failure
-// leaves the old identity as it was and rejects with the code the page
-// branches on. The redemption waits on the network outside the serialized
-// operations; the swap is serialized.
+// only then does it replace the old identity. A failure leaves the old one as
+// it was and rejects with the code the page branches on. The redemption waits
+// on the network outside the serialized operations; the swap is serialized.
 async function setupWithCode(
 	authCode: string,
 	networkId: string | undefined,
 	networkName: string | undefined,
-): Promise<{ user: BridgeUser; jwt: string }> {
+): Promise<{ user: BridgeUser }> {
 	const jwt = await redeemOwnSignIn(extensionApiClient(), authCode, networkId, ownSignInSettings);
-	const { user } = await serialize(() => setupInternal(jwt, networkName, true));
-	return { user, jwt };
+	return serialize(() => setupInternal(jwt, networkName, true));
 }
 
 type RenewStatus = "renewed" | "no_session" | "signed_out";
@@ -797,9 +827,9 @@ type RenewStatus = "renewed" | "no_session" | "signed_out";
 // ending the sign-in, and the extension signs out locally. Rejects when the
 // renewal did not come back (no answer, a server error): the token stays.
 // Nothing reconnects: the live proxy authenticates with its signed proxy id,
-// and every token consumer reads `by_jwt` at call time.
+// and every token consumer reads the token at call time.
 async function renewInternal(): Promise<RenewStatus> {
-	const jwt = await getJwt();
+	const jwt = await networkToken();
 	if (!jwt) {
 		return "no_session";
 	}
@@ -807,7 +837,7 @@ async function renewInternal(): Promise<RenewStatus> {
 	// the popup can sign out, or in, while the renewal is out: the answer is
 	// about a token the extension no longer holds, and the one it holds now
 	// is left as it is
-	const current = await getJwt();
+	const current = await networkToken();
 	if (current !== jwt) {
 		return current ? "renewed" : "no_session";
 	}
@@ -816,22 +846,10 @@ async function renewInternal(): Promise<RenewStatus> {
 		return "signed_out";
 	}
 
-	const storageData: Record<string, string> = { by_jwt: renewal.byJwt };
-	const name = parseJwtClaims(renewal.byJwt)?.network_name;
-	if (typeof name === "string" && name) {
-		storageData.network_name = name;
-	}
 	// a renewal is the same sign-in: one of the extension's own stays its own
-	// (the server can tag an untagged one with a session as it renews)
-	if (await isOwnSignIn(jwt)) {
-		storageData[STORAGE_KEY_OWN_SESSION_ID] = ownSessionMark(renewal.byJwt);
-	}
-	await chrome.storage.local.set(storageData);
-	// keep the popup in sync (same signal SETUP sends); app tabs get
-	// USER_CHANGED from the storage.onChanged listener
-	chrome.runtime
-		.sendMessage({ type: "JWT_RECEIVED", jwt: renewal.byJwt, networkName: storageData.network_name })
-		.catch(() => {});
+	// (the server can tag an untagged one with a session as it renews). App tabs
+	// get USER_CHANGED from the storage.onChanged listener
+	await storeSignIn(renewal.byJwt, { own: await isOwnSignIn(jwt) });
 	await scheduleOwnSessionRenewal(renewal.byJwt);
 	return "renewed";
 }
@@ -845,7 +863,7 @@ async function renewInternal(): Promise<RenewStatus> {
 //
 // Statuses (returned as data, not thrown, so the page can branch):
 //   refreshed     — the extension renewed its own token, or will
-//   no_session    — no stored identity, or the renewal found the sign-in
+//   no_session    — no token at hand, or the renewal found the sign-in
 //                   ended and the extension signed out
 //   wrong_network — the pushed token is another network's than the stored
 //                   one; that is an account switch, which must go through
@@ -862,7 +880,7 @@ async function refreshJwtInternal(
 		throw new Error("Guest sessions cannot refresh the extension.");
 	}
 
-	const jwt = await getJwt();
+	const jwt = await networkToken();
 	if (!jwt) {
 		return { status: "no_session" };
 	}
@@ -886,44 +904,73 @@ async function refreshJwtInternal(
 
 // The server ended the extension's sign-in (a renewal rejected: revoked in the
 // account's Sessions, signed out, expired). Signed out locally the way the
-// popup's own sign-out does (ConnectScreen handleLogout): the install's client
-// goes with the identity (endInternal), then the identity, its network name
-// and the popup's location pick, and the data and plan alerts' notifications
-// and what they were posted for (SPEC.md P12). The ended token can release
+// popup's own sign-out does (endFromPopup): the install's client goes with the
+// identity (endInternal), then the identity, the popup's location pick, and
+// the data and plan alerts' notifications and what they were posted for
+// (SPEC.md P12; forgetInternal). The ended token can release
 // nothing, so the client stays pending for the next sign-in's pass
 // (utils/client-release.ts). Nothing is signed out on the server, which ended
 // the session itself.
 async function endSignInInternal(): Promise<void> {
 	await endInternal("signed_out", null);
-	await chrome.storage.local.remove([
-		"by_jwt",
-		"network_name",
-		STORAGE_KEY_OWN_SESSION_ID,
-		STORAGE_KEY_SELECTED_LOCATION,
-	]);
+	await forgetInternal();
+}
+
+// The end of every sign-out: nothing of the sign-in is left. An open popup
+// goes back to its sign-in (utils/use-sign-in.ts), and the ur.io tabs hear of
+// it.
+async function forgetInternal(): Promise<void> {
+	await forgetSignIn();
+	await chrome.storage.local.remove(STORAGE_KEY_SELECTED_LOCATION);
 	await resetDataPlanAlerts().catch(() => {});
 	await chrome.alarms.clear(OWN_SESSION_RENEW_ALARM);
 	await endMigrationState();
-	// an open popup goes back to its sign-in (utils/code-sign-in.ts onSignedOut)
-	chrome.runtime.sendMessage({ type: SIGNED_OUT }).catch(() => {});
 	broadcast("USER_CHANGED", { user: null });
 }
 
-// Signs the extension's own session out on the server (utils/own-sign-in.ts
-// revokeSession): best effort, bounded, never failing the local sign-out. Only
-// the session the extension signed in itself: a token a page handed over is
-// the page's session, and a token without a session_id cannot be signed out
-// by id.
-async function revokeOwnSessionInternal(jwt: string | null): Promise<void> {
-	const sessionId = jwt ? sessionIdOf(jwt) : null;
-	if (!jwt || !sessionId) {
-		return;
-	}
+// Lists the session the extension signed in itself as an earlier one, to be
+// signed out on the server (endEarlierSessions). With no token at hand its
+// stored mark still names it. Not a session a page handed over, which is the
+// page's, nor a token without a session_id, which cannot be signed out by id.
+async function listOwnSession(heldJwt: string | null): Promise<void> {
 	const stored = await chrome.storage.local.get(STORAGE_KEY_OWN_SESSION_ID);
-	if (stored[STORAGE_KEY_OWN_SESSION_ID] !== sessionId) {
+	const sessionId = stored[STORAGE_KEY_OWN_SESSION_ID];
+	if (typeof sessionId !== "string" || sessionId === UNTAGGED_OWN_SESSION) {
 		return;
 	}
-	await revokeSession(extensionApiClient(), jwt, sessionId, ownSignInSettings);
+	if (heldJwt && sessionIdOf(heldJwt) !== sessionId) {
+		return;
+	}
+	await addEarlierSession((await signedInNetwork())?.networkId ?? null, sessionId);
+}
+
+// Signs the extension's earlier sessions of `jwt`'s network out on the server
+// (utils/own-sign-in.ts revokeSession), bounded, never failing what it is part
+// of. `held` signs out the session of `jwt` too, last: a sign-out, or another
+// account's setup. One that could not be signed out stays listed for a later
+// try. ended: at least one was signed out, and none waits.
+async function endEarlierSessions(
+	jwt: string,
+	options: { held?: boolean } = {},
+): Promise<"none" | "ended" | "waiting"> {
+	const heldSessionId = sessionIdOf(jwt);
+	const sessionIds = await earlierSessionIds(jwtNetworkId(jwt));
+	const end = (sessionId: string) => revokeSession(extensionApiClient(), jwt, sessionId, ownSignInSettings);
+	const earlier = sessionIds.filter((sessionId) => sessionId !== heldSessionId);
+	const answers = await Promise.all(earlier.map(end));
+	const ended = earlier.filter((_, i) => answers[i]);
+	let waiting = ended.length < earlier.length;
+	if (options.held && heldSessionId && sessionIds.includes(heldSessionId)) {
+		if (await end(heldSessionId)) {
+			ended.push(heldSessionId);
+		} else {
+			waiting = true;
+		}
+	}
+	if (0 < ended.length) {
+		await removeEarlierSessions(ended);
+	}
+	return waiting ? "waiting" : 0 < ended.length ? "ended" : "none";
 }
 
 // Sets the renewal alarm of the extension's own sign-in at the point of
@@ -945,11 +992,10 @@ async function scheduleOwnSessionRenewal(jwt: string | null): Promise<void> {
 // every minute (the health check's alarm), and must not move it.
 async function ensureOwnSessionRenewal(): Promise<void> {
 	// both read as the worker starts
-	const [alarm, stored] = await Promise.all([
+	const [alarm, jwt] = await Promise.all([
 		chrome.alarms.get(OWN_SESSION_RENEW_ALARM),
-		chrome.storage.local.get("by_jwt"),
+		networkToken(),
 	]);
-	const jwt = typeof stored.by_jwt === "string" && stored.by_jwt ? stored.by_jwt : null;
 	if (alarm || !jwt) {
 		return;
 	}
@@ -961,11 +1007,11 @@ async function ensureOwnSessionRenewal(): Promise<void> {
 // set its own alarm.
 function renewFromAlarm(): Promise<void> {
 	return serialize(async () => {
-		const jwt = await getJwt();
+		const jwt = await networkToken();
 		try {
 			await renewInternal();
 		} catch {
-			if (jwt && (await getJwt()) === jwt) {
+			if (jwt && (await networkToken()) === jwt) {
 				await chrome.alarms.create(OWN_SESSION_RENEW_ALARM, {
 					when: Date.now() + ownSignInSettings.renewRetryMs,
 				});
@@ -995,6 +1041,12 @@ async function isOwnSignIn(jwt: string): Promise<boolean> {
 // from a state kept in storage so that a service worker starting every minute
 // tries no more often, and on an alarm. A try is counted before it is made: one
 // the worker does not finish counts as one that did not happen.
+//
+// An install that stored a token of its own session moves the same way
+// (utils/network-credential.ts moveStoredSignIn lists that session): the token
+// is exchanged for a new session's, which then signs the earlier one out. The
+// install's client has a session of its own on the server and stays. An
+// earlier session that could not be signed out keeps the tries going.
 
 export type OwnSignInMigrationOutcome = "not_needed" | "waiting" | "migrated" | "failed";
 
@@ -1013,14 +1065,17 @@ async function endMigrationState(): Promise<void> {
 	await chrome.alarms.clear(OWN_SIGN_IN_MIGRATION_ALARM);
 }
 
-// Whether the stored sign-in is one to migrate: a member's sign-in of a
-// network that the extension did not make itself.
+// Whether the held sign-in is one to migrate: a member's sign-in of a network
+// that the extension did not make itself, or whose session is to end.
 async function needsOwnSignInMigration(jwt: string): Promise<boolean> {
 	const claims = parseJwtClaims(jwt);
 	if (!claims || claims.guest_mode || typeof claims.network_id !== "string" || !claims.network_id) {
 		return false;
 	}
-	return !(await isOwnSignIn(jwt));
+	if (!(await isOwnSignIn(jwt))) {
+		return true;
+	}
+	return (await earlierSessionIds(claims.network_id)).includes(sessionIdOf(jwt) ?? "");
 }
 
 // the try under way: a worker start and the alarm that come together share it
@@ -1041,8 +1096,10 @@ export function migrateToOwnSignIn(): Promise<OwnSignInMigrationOutcome> {
 }
 
 async function migrateToOwnSignInOnce(): Promise<OwnSignInMigrationOutcome> {
-	const heldJwt = await getJwt();
-	if (!heldJwt || !(await needsOwnSignInMigration(heldJwt))) {
+	const heldJwt = await networkToken();
+	const exchange = heldJwt !== null && (await needsOwnSignInMigration(heldJwt));
+	const earlier = heldJwt !== null && 0 < (await earlierSessionIds(jwtNetworkId(heldJwt))).length;
+	if (!heldJwt || (!exchange && !earlier)) {
 		await endMigrationState();
 		return "not_needed";
 	}
@@ -1065,14 +1122,16 @@ async function migrateToOwnSignInOnce(): Promise<OwnSignInMigrationOutcome> {
 	await chrome.storage.local.set({ [STORAGE_KEY_OWN_SIGN_IN_MIGRATION]: next });
 	await chrome.alarms.create(OWN_SIGN_IN_MIGRATION_ALARM, { when: next.nextAttemptAt });
 
-	let ownJwt: string;
-	try {
-		ownJwt = await migrateOwnSignIn(extensionApiClient(), heldJwt, ownSignInSettings);
-	} catch (err) {
-		console.warn("The move to a sign-in of the extension's own did not happen; tried again later:", err);
-		return "failed";
+	let ownJwt = heldJwt;
+	if (exchange) {
+		try {
+			ownJwt = await migrateOwnSignIn(extensionApiClient(), heldJwt, ownSignInSettings);
+		} catch (err) {
+			console.warn("The move to a sign-in of the extension's own did not happen; tried again later:", err);
+			return "failed";
+		}
 	}
-	const switched = await serialize(() => switchToOwnSignInInternal(heldJwt, ownJwt));
+	const switched = !exchange || (await serialize(() => switchToOwnSignInInternal(heldJwt, ownJwt)));
 	if (!switched) {
 		// the popup signed out, or in, while the code was redeemed: the sign-in
 		// is not used, and is signed out so the account's list does not keep it
@@ -1084,20 +1143,34 @@ async function migrateToOwnSignInOnce(): Promise<OwnSignInMigrationOutcome> {
 		await endMigrationState();
 		return "not_needed";
 	}
+	const ended = await serialize(async () => {
+		const outcome = await endEarlierSessions(ownJwt);
+		if (outcome === "ended") {
+			await replaceEndedClient(ownJwt);
+		}
+		return outcome;
+	});
+	if (ended === "waiting") {
+		return "failed";
+	}
 	await endMigrationState();
-	return "migrated";
+	return exchange ? "migrated" : "not_needed";
 }
 
 // The switch to the sign-in of the extension's own that the migration
-// redeemed, in place of ur.io's token it still holds: the same network, so
-// nothing is torn down and ur.io's session is left alone. The install's client
-// was made with ur.io's token and carries ur.io's session, whose sign-out
-// deactivates it, so it is replaced by one made with the extension's own
-// (replaceSharedSessionClient). Run serialized. False when the extension no
-// longer holds `heldJwt`.
+// redeemed, in place of the token it still holds: the same network, so
+// nothing is torn down. In place of a token of its own, that is all. In place
+// of ur.io's, whose session is left alone, the install's client was made with
+// ur.io's token and carries ur.io's session, whose sign-out deactivates it, so
+// it is replaced by one made with the extension's own (replaceClient). Run
+// serialized. False when the extension no longer holds `heldJwt`.
 async function switchToOwnSignInInternal(heldJwt: string, ownJwt: string): Promise<boolean> {
-	if ((await getJwt()) !== heldJwt) {
+	if ((await networkToken()) !== heldJwt) {
 		return false;
+	}
+	if (await isOwnSignIn(heldJwt)) {
+		await storeSignIn(ownJwt, { own: true });
+		return true;
 	}
 	// marked before the switch, so a worker that stops between the two leaves
 	// the client to the next connect to replace
@@ -1105,30 +1178,33 @@ async function switchToOwnSignInInternal(heldJwt: string, ownJwt: string): Promi
 	if (record) {
 		await saveBridgeSession({ ...record, replaceOnConnect: true });
 	}
-	const storageData: Record<string, string> = {
-		by_jwt: ownJwt,
-		[STORAGE_KEY_OWN_SESSION_ID]: ownSessionMark(ownJwt),
-	};
-	const name = parseJwtClaims(ownJwt)?.network_name;
-	if (typeof name === "string" && name) {
-		storageData.network_name = name;
-	}
-	await chrome.storage.local.set(storageData);
-	// keep the popup in sync; app tabs get USER_CHANGED from the storage listener
-	chrome.runtime
-		.sendMessage({ type: "JWT_RECEIVED", jwt: ownJwt, networkName: storageData.network_name })
-		.catch(() => {});
-	await replaceSharedSessionClient(ownJwt);
+	// app tabs get USER_CHANGED from the storage listener
+	await storeSignIn(ownJwt, { own: true });
+	await replaceClient(ownJwt);
 	return true;
 }
 
-// The install's client made with ur.io's token: while the browser is connected
-// through it, a new one at its location is made with the extension's own token
-// and applied, and it is removed (provisionClient, without giving the client
-// back at the plan's cap: the browser stays on the client it has, and the
-// next connect replaces it, replaceOnConnect). Not connected, it is given back
-// now, and the next connect makes one anew.
-async function replaceSharedSessionClient(ownJwt: string): Promise<void> {
+// The session the install's client was made with is signed out. The server
+// gives a hosted proxy a session of its own, so the client stays; one from
+// before that went with the session, and is replaced now rather than at the
+// next connect. A list that does not come back leaves it to the health check.
+async function replaceEndedClient(jwt: string): Promise<void> {
+	const record = await loadBridgeSession();
+	const activeClientIds = record?.clientId ? await activeProxyClientIds(jwt) : null;
+	if (record?.clientId && activeClientIds && !activeClientIds.has(record.clientId)) {
+		await saveBridgeSession({ ...record, replaceOnConnect: true });
+		await replaceClient(jwt);
+	}
+}
+
+// Replaces the install's client, made with ur.io's token or ended with its
+// session, and marked replaceOnConnect: while the browser is connected through
+// it, a new one at its location is made with the extension's own token and
+// applied, and it is removed (provisionClient, without giving the client back
+// at the plan's cap: the browser stays on the client it has, and the next
+// connect replaces it). Not connected, it is given back now, and the next
+// connect makes one anew.
+async function replaceClient(ownJwt: string): Promise<void> {
 	const record = await loadBridgeSession();
 	const storedClientId = await chromeStorageAdapter.getItem(STORAGE_KEY_CLIENT_ID);
 	if (!record && !storedClientId) {
@@ -1168,19 +1244,6 @@ function pageLocation(locationId: string | null): ConnectLocation | undefined {
 	return locationId
 		? ({ connect_location_id: { location_id: locationId } } as ConnectLocation)
 		: undefined;
-}
-
-async function storedPopupLocation(): Promise<ConnectLocation | undefined> {
-	const result = await chrome.storage.local.get(STORAGE_KEY_SELECTED_LOCATION);
-	const value: unknown = result[STORAGE_KEY_SELECTED_LOCATION];
-	if (typeof value === "string") {
-		try {
-			return JSON.parse(value) as ConnectLocation;
-		} catch {
-			return undefined;
-		}
-	}
-	return value && typeof value === "object" ? (value as ConnectLocation) : undefined;
 }
 
 async function handleVerb(
@@ -1338,13 +1401,13 @@ async function persistLocation(locationId: string | null, name?: string): Promis
 	}
 	if (locationId) {
 		await chrome.storage.local.set({
-			selected_connect_location: {
+			[STORAGE_KEY_SELECTED_LOCATION]: {
 				connect_location_id: { location_id: locationId },
 				...(name ? { name } : {}),
 			},
 		});
 	} else {
-		await chrome.storage.local.remove("selected_connect_location");
+		await chrome.storage.local.remove(STORAGE_KEY_SELECTED_LOCATION);
 	}
 	// nudge the popup (if open) to re-read its displayed location
 	chrome.runtime.sendMessage({ type: "LOCATION_UPDATED", locationId, name }).catch(() => {});
@@ -1400,19 +1463,20 @@ export function disconnectFromPopup(): Promise<BridgeSessionInfo> {
 
 // logout: the client goes with the identity, released with the identity's
 // token, and then the extension's own session is signed out on the server
-// while the token is still at hand (the popup forgets it after this answers),
-// so the account's Sessions list does not keep a signed-out extension. The
-// data and plan alerts' notifications go too (SPEC.md P12).
+// while the token is still at hand, so the account's Sessions list does not
+// keep a signed-out extension. With no token both wait for the network's next
+// sign-in here. The data and plan alerts' notifications go too (SPEC.md P12).
 export function endFromPopup(): Promise<BridgeSessionInfo> {
 	return serialize(async () => {
-		const jwt = await getJwt();
+		const jwt = await networkToken();
 		try {
 			return await endInternal("logout", jwt);
 		} finally {
-			await revokeOwnSessionInternal(jwt);
-			await chrome.storage.local.remove(STORAGE_KEY_OWN_SESSION_ID);
-			await endMigrationState();
-			await resetDataPlanAlerts().catch(() => {});
+			await listOwnSession(jwt);
+			if (jwt) {
+				await endEarlierSessions(jwt, { held: true });
+			}
+			await forgetInternal();
 		}
 	});
 }
@@ -1420,11 +1484,12 @@ export function endFromPopup(): Promise<BridgeSessionInfo> {
 // The popup's code sign-in, and SSO's (background/index.ts): the same sign-in
 // of the extension's own as SETUP with a code, of any network. Never rejects:
 // a refusal answers with its code, which the popup words
-// (utils/code-sign-in.ts). The popup gets the token, as JWT_RECEIVED gives it.
+// (utils/code-sign-in.ts). The popup sees the sign-in in storage
+// (utils/use-sign-in.ts); it never gets the token.
 export async function signInWithCode(authCode: string): Promise<CodeSignInAnswer> {
 	try {
-		const { user, jwt } = await setupWithCode(authCode, undefined, undefined);
-		return { success: true, jwt, networkName: user?.networkName ?? undefined };
+		await setupWithCode(authCode, undefined, undefined);
+		return { success: true };
 	} catch (err) {
 		const failure = err as { message?: unknown; code?: unknown } | null;
 		return {
@@ -1469,10 +1534,10 @@ export async function migrateLegacyMultiIp(): Promise<void> {
 
 	await serialize(async () => {
 		if (poolConnected) {
-			await connectInternal(await storedPopupLocation());
+			await connectInternal(await storedConnectLocation());
 			return;
 		}
-		await releaseLegacyPool(await getJwt(), (await loadBridgeSession())?.clientId ?? null);
+		await releaseLegacyPool(await networkToken(), (await loadBridgeSession())?.clientId ?? null);
 	});
 }
 
@@ -1553,16 +1618,17 @@ export function initBridge(): void {
 	// (popup login, bridge SETUP, a renewal), and the renewal alarm
 	// set for the identity's token, or cleared without one
 	chrome.storage.onChanged.addListener((changes, area) => {
-		if (area !== "local") return;
-		if (changes.by_jwt || changes.network_name) {
+		const token = area === "session" ? changes[STORAGE_KEY_NETWORK_TOKEN] : undefined;
+		if (token || (area === "local" && changes[STORAGE_KEY_SIGNED_IN_NETWORK])) {
 			getUser()
 				.then((user) => broadcast("USER_CHANGED", { user }))
 				.catch(() => {});
 		}
-		if (changes.by_jwt) {
-			const jwt = changes.by_jwt.newValue;
+		if (token) {
+			const jwt = token.newValue;
 			scheduleOwnSessionRenewal(typeof jwt === "string" && jwt ? jwt : null).catch(() => {});
 		}
+		if (area !== "local") return;
 		// the popup owns the geolocation override toggle; app tabs learn about it
 		// here so they can start or stop pushing provider locations
 		if (changes[STORAGE_KEY_GEO_ENABLED]) {

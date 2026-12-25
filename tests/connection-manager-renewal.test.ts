@@ -21,7 +21,7 @@ describe("no renewal", () => {
 		vi.useFakeTimers();
 		vi.setSystemTime(T0);
 		h = await createBridgeHarness();
-		h.chrome.seedStorage({ by_jwt: makeJwt({ network_id: NETWORK_ID }) });
+		h.chrome.seedSignIn(makeJwt({ network_id: NETWORK_ID }));
 		h.api.authNetworkClient.mockImplementation(async () => ({
 			by_client_jwt: makeJwt({ client_id: "00000000-0000-4000-8000-000000000001" }),
 			proxy_config_result: {
@@ -59,7 +59,8 @@ describe("no renewal", () => {
 		expect(manager.getStatus()).toBe("connected");
 		expect(sent).toEqual(["POPUP_CONNECT"]);
 		expect(h.api.authNetworkClient).toHaveBeenCalledTimes(1);
-		expect(h.chrome.alarmCreateCalls).toEqual([]);
+		// the sign-in's own renewal alarm, set as the worker started, and no other
+		expect(h.chrome.alarmCreateCalls.filter(({ name }) => name !== "urn-own-session-renew")).toEqual([]);
 		manager.destroy();
 	});
 });

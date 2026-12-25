@@ -24,7 +24,7 @@ describe("the out-of-data Pro offer", () => {
 	beforeEach(async () => {
 		vi.resetModules();
 		mock = installChromeMock();
-		mock.seedStorage({ by_jwt: JWT });
+		mock.seedSignIn(JWT);
 		issueWelcomeOffer.mockReset();
 		vi.doMock("../src/bridge/api", () => ({
 			issueWelcomeOffer: (...args: unknown[]) => issueWelcomeOffer(...args),
@@ -57,7 +57,7 @@ describe("the out-of-data Pro offer", () => {
 	});
 
 	it("signed out: the trial, and no call", async () => {
-		mock.storageData.delete("by_jwt");
+		mock.sessionData.delete("by_jwt");
 
 		expect(await issue.outOfDataOffer(() => NOW)).toEqual({ kind: "trial" });
 		expect(issueWelcomeOffer).not.toHaveBeenCalled();
@@ -90,7 +90,7 @@ describe("the background's OUT_OF_DATA_OFFER", () => {
 	it("answers with the offer", async () => {
 		vi.resetModules();
 		const mock = installChromeMock();
-		mock.seedStorage({ by_jwt: JWT });
+		mock.seedSignIn(JWT);
 		const issueWelcomeOffer = vi.fn(async () => offer("active", Date.now() + DAY));
 		vi.doMock("../src/bridge/api", () => ({
 			authNetworkClient: vi.fn(),

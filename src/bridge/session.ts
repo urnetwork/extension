@@ -30,7 +30,8 @@ export type BridgeSessionRecord = {
 	// ur.io session an install shared before it migrated to a session of its
 	// own (background.ts migrateToOwnSignIn): it carries that session, whose
 	// sign-out deactivates it, so the next connect makes a new client rather
-	// than applying it again
+	// than applying it again. Also of a client that ended with the extension's
+	// earlier session (background.ts replaceEndedClient)
 	replaceOnConnect?: boolean;
 };
 

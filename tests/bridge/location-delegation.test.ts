@@ -47,7 +47,7 @@ describe("popup location delegation", () => {
 	// Only a session a page can attach a device to is delegated: the popup
 	// reconnects any other itself, as it does when no ur.io tab is open.
 	it("a popup pick for a multi-IP session is not delegated", async () => {
-		h.chrome.seedStorage({ by_jwt: makeJwt({ network_id: NETWORK_ID }) });
+		h.chrome.seedSignIn(makeJwt({ network_id: NETWORK_ID }));
 		h.chrome.setProxyValue({ mode: "pac_script", pacScript: { data: "synthetic" } });
 		const page = h.connect("https://ur.io/app");
 

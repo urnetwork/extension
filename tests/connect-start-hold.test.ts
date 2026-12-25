@@ -164,7 +164,7 @@ describe("from Connect, the saved client's proxy until the connect's own replace
 		deviceRpc = await import("../src/bridge/device-rpc");
 		webRtc = h.chrome.privacy.webRTCIPHandlingPolicy;
 		prediction = h.chrome.privacy.networkPredictionEnabled;
-		h.chrome.seedStorage({ by_jwt: JWT, network_name: "testnet" });
+		h.chrome.seedSignIn(JWT);
 		let next = 1;
 		h.api.authNetworkClient.mockImplementation(async () => provisioned(next++));
 	});

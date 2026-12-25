@@ -84,12 +84,10 @@ describe("REFRESH_JWT", () => {
 			expect(api.callsTo(RENEW)).toEqual([expect.objectContaining({ authorization: `Bearer ${seed.jwt}` })]);
 			expect(JSON.stringify(api.calls)).not.toContain(PAGE_JWT);
 			// stored: the renewed token of its own session, never the page's
-			expect(h.chrome.getStored("by_jwt")).toBe(RENEWED_JWT);
+			expect(h.chrome.heldToken()).toBe(RENEWED_JWT);
 			expect(JSON.stringify([...h.chrome.storageData.values()])).not.toContain(PAGE_JWT);
-			// popup kept in sync over the same signal SETUP sends
-			expect(h.chrome.runtimeMessages).toContainEqual(
-				expect.objectContaining({ type: "JWT_RECEIVED", jwt: RENEWED_JWT }),
-			);
+			// and no message carries it
+			expect(JSON.stringify(h.chrome.runtimeMessages)).not.toContain(RENEWED_JWT);
 		});
 
 		it("leaves the live session state untouched (zero-disruption)", async () => {
@@ -120,7 +118,7 @@ describe("REFRESH_JWT", () => {
 
 			// not an error: the older page would fall back to SETUP {jwt}
 			expect(res).toMatchObject({ ok: true, data: { status: "refreshed" } });
-			expect(h.chrome.getStored("by_jwt")).toBe(seed.jwt);
+			expect(h.chrome.heldToken()).toBe(seed.jwt);
 		});
 
 		it("a rejected renewal signs the extension out and responds no_session", async () => {
@@ -129,7 +127,7 @@ describe("REFRESH_JWT", () => {
 			const res = await app.request("REFRESH_JWT", { byJwt: PAGE_JWT });
 
 			expect(res).toMatchObject({ ok: true, data: { status: "no_session" } });
-			expect(h.chrome.getStored("by_jwt")).toBeUndefined();
+			expect(h.chrome.heldToken()).toBeUndefined();
 			expect(h.chrome.getStored("bridge_session")).toBeUndefined();
 			expect(h.chrome.proxyValue()).toEqual(SYSTEM_PROXY);
 		});
@@ -142,7 +140,7 @@ describe("REFRESH_JWT", () => {
 			expect(res.ok).toBe(true);
 			expect(res.data).toMatchObject({ status: "wrong_network" });
 			expect(api.calls).toHaveLength(0);
-			expect(h.chrome.getStored("by_jwt")).toBe(seed.jwt);
+			expect(h.chrome.heldToken()).toBe(seed.jwt);
 			expect(h.chrome.proxySettingsSetCalls).toHaveLength(0);
 			expect(h.chrome.getStored("bridge_session")).toEqual(seed.record);
 		});
@@ -153,7 +151,7 @@ describe("REFRESH_JWT", () => {
 			});
 			expect(res.ok).toBe(true);
 			expect(res.data).toMatchObject({ status: "wrong_network" });
-			expect(h.chrome.getStored("by_jwt")).toBe(seed.jwt);
+			expect(h.chrome.heldToken()).toBe(seed.jwt);
 		});
 
 		it("rejects a malformed jwt without touching the stored one", async () => {
@@ -161,7 +159,7 @@ describe("REFRESH_JWT", () => {
 			expect(res.ok).toBe(false);
 			expect(res.error).toBe("Invalid token");
 			expect(api.calls).toHaveLength(0);
-			expect(h.chrome.getStored("by_jwt")).toBe(seed.jwt);
+			expect(h.chrome.heldToken()).toBe(seed.jwt);
 		});
 
 		it("rejects a guest jwt even for the same network", async () => {
@@ -169,7 +167,7 @@ describe("REFRESH_JWT", () => {
 			const res = await app.request("REFRESH_JWT", { byJwt: guestJwt });
 			expect(res.ok).toBe(false);
 			expect(res.error).toMatch(/guest/i);
-			expect(h.chrome.getStored("by_jwt")).toBe(seed.jwt);
+			expect(h.chrome.heldToken()).toBe(seed.jwt);
 		});
 
 		it("requires the byJwt payload key (jwt is SETUP's key, not this verb's)", async () => {
@@ -188,7 +186,7 @@ describe("REFRESH_JWT", () => {
 				expect(res.ok).toBe(false);
 				expect(res.error).toBe("Missing byJwt");
 			}
-			expect(h.chrome.getStored("by_jwt")).toBe(seed.jwt);
+			expect(h.chrome.heldToken()).toBe(seed.jwt);
 		});
 	});
 
@@ -200,7 +198,7 @@ describe("REFRESH_JWT", () => {
 		expect(res.ok).toBe(true);
 		expect(res.data).toEqual({ status: "no_session" });
 		expect(api.calls).toHaveLength(0);
-		expect(h.chrome.getStored("by_jwt")).toBeUndefined();
+		expect(h.chrome.heldToken()).toBeUndefined();
 	});
 });
 
@@ -232,7 +230,7 @@ describe("SETUP vs REFRESH_JWT contrast", () => {
 		});
 
 		// identity replaced
-		expect(h.chrome.getStored("by_jwt")).toBe(newJwt);
+		expect(h.chrome.heldToken()).toBe(newJwt);
 		// proxy torn down: the setting released, the browser's own back
 		expect(h.chrome.proxySettingsClearCalls.length).toBeGreaterThan(0);
 		expect(h.chrome.proxyValue()).toEqual(SYSTEM_PROXY);
@@ -266,7 +264,7 @@ describe("SETUP vs REFRESH_JWT contrast", () => {
 
 		expect(res.ok).toBe(true);
 		expect(res.data).toMatchObject({ status: "refreshed" });
-		expect(h.chrome.getStored("by_jwt")).toBe(RENEWED_JWT);
+		expect(h.chrome.heldToken()).toBe(RENEWED_JWT);
 		// everything SETUP dismantles is still standing
 		expect(h.chrome.proxySettingsSetCalls).toHaveLength(0);
 		expect(h.chrome.proxyValue()).toMatchObject({ mode: "fixed_servers" });

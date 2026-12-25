@@ -121,13 +121,13 @@ describe("kept connect options", () => {
 	});
 
 	it("are the stored identity's network's, and never another network's", async () => {
-		browser.seedStorage({ by_jwt: makeJwt({ network_id: NETWORK_ID }) });
+		browser.seedSignIn(makeJwt({ network_id: NETWORK_ID }));
 		expect(await loadPerformanceProfile()).toBeNull();
 
 		expect(await storePerformanceProfile(parsePerformanceProfile(FIXED_IP_WEB))).toBe(true);
 		expect(await loadPerformanceProfile()).toEqual(wireProfile("quality", wireWindow(1, 1)));
 
-		browser.seedStorage({ by_jwt: makeJwt({ network_id: OTHER_NETWORK_ID }) });
+		browser.seedSignIn(makeJwt({ network_id: OTHER_NETWORK_ID }));
 		expect(await loadPerformanceProfile()).toBeNull();
 	});
 

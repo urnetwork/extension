@@ -16,7 +16,7 @@
 //
 // The extension builds nothing here: it only checks the page's profile and
 // renames it to the wire shape (sdk/js/src/generated/types.ts).
-import { parseJwtClaims } from "./jwt-claims";
+import { signedInNetwork } from "./network-credential";
 import type { PerformanceProfile } from "./sdk-types";
 
 const STORAGE_KEY = "connect_performance_profile";
@@ -97,13 +97,6 @@ export function parsePerformanceProfile(value: unknown): PerformanceProfile | nu
 	};
 }
 
-// The network the stored identity (by_jwt) belongs to.
-function storedNetworkId(byJwt: unknown): string | null {
-	if (typeof byJwt !== "string" || !byJwt) return null;
-	const networkId = parseJwtClaims(byJwt)?.network_id;
-	return typeof networkId === "string" && networkId ? networkId : null;
-}
-
 /**
  * Keep `performanceProfile` as the connect options of the stored identity's
  * network. Returns false, keeping nothing, when the extension holds no
@@ -112,8 +105,7 @@ function storedNetworkId(byJwt: unknown): string | null {
 export async function storePerformanceProfile(
 	performanceProfile: PerformanceProfile | null,
 ): Promise<boolean> {
-	const result = await chrome.storage.local.get("by_jwt");
-	const networkId = storedNetworkId(result.by_jwt);
+	const networkId = (await signedInNetwork())?.networkId;
 	if (!networkId) return false;
 	const stored: StoredPerformanceProfile = { networkId, performanceProfile };
 	await chrome.storage.local.set({ [STORAGE_KEY]: stored });
@@ -126,9 +118,8 @@ export async function storePerformanceProfile(
  * kept for another network is never used.
  */
 export async function loadPerformanceProfile(): Promise<PerformanceProfile | null> {
-	const result = await chrome.storage.local.get(["by_jwt", STORAGE_KEY]);
-	const networkId = storedNetworkId(result.by_jwt);
-	const stored = result[STORAGE_KEY];
+	const networkId = (await signedInNetwork())?.networkId;
+	const stored = (await chrome.storage.local.get(STORAGE_KEY))[STORAGE_KEY];
 	if (!networkId || !isObject(stored) || stored.networkId !== networkId) return null;
 	const performanceProfile = (stored as StoredPerformanceProfile).performanceProfile;
 	return isObject(performanceProfile) ? performanceProfile : null;

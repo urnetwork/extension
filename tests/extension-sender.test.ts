@@ -51,7 +51,7 @@ beforeEach(async () => {
 	}));
 	// the background's start (restore after 2 s) never runs here
 	vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval"] });
-	mock.seedStorage({ by_jwt: STORED, network_name: "testnet" });
+	mock.seedSignIn(STORED);
 	await import("../src/background/index");
 	await settle();
 	mock.resetCalls();
@@ -87,7 +87,7 @@ test("a content script's popup commands are not answered", async () => {
 	expect(signInWithCode).not.toHaveBeenCalled();
 	expect(connectFromPopup).not.toHaveBeenCalled();
 	expect(disconnectFromPopup).not.toHaveBeenCalled();
-	expect(mock.getStored("by_jwt")).toBe(STORED);
+	expect(mock.heldToken()).toBe(STORED);
 });
 
 test("a message with no sender page is not answered", () => {

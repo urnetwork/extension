@@ -1,6 +1,7 @@
 // The background's side of the out-of-data Pro offer (utils/out-of-data-offer.ts):
 // the issue call, made here so the popup loads no api call for it.
 import { issueWelcomeOffer } from "../bridge/api";
+import { networkToken } from "./network-credential";
 import { OUT_OF_DATA_OFFER_SURFACE, TRIAL_OFFER, welcomeOfferEligible, type OutOfDataOffer } from "./out-of-data-offer";
 
 // the call in progress: a popup that asks twice (React's StrictMode, the alert
@@ -16,8 +17,8 @@ export function outOfDataOffer(now: () => number = Date.now): Promise<OutOfDataO
 	if (inFlight) return inFlight;
 	const run = (async (): Promise<OutOfDataOffer> => {
 		try {
-			const { by_jwt: jwt } = await chrome.storage.local.get("by_jwt");
-			if (typeof jwt !== "string" || jwt === "") return TRIAL_OFFER;
+			const jwt = await networkToken();
+			if (!jwt) return TRIAL_OFFER;
 			const offer = await issueWelcomeOffer(jwt, OUT_OF_DATA_OFFER_SURFACE);
 			return offer && welcomeOfferEligible(offer, now())
 				? { kind: "welcome", percentOff: offer.percentOff }

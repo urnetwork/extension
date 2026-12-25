@@ -83,7 +83,7 @@ describe("the check after a connect", () => {
 
 	beforeEach(async () => {
 		h = await createBridgeHarness();
-		h.chrome.seedStorage({ by_jwt: JWT });
+		h.chrome.seedSignIn(JWT);
 		h.api.authNetworkClient.mockImplementation(async () => provisioned(1));
 		// the same module registry as the bridge the harness loaded
 		health = await import("../src/utils/proxy-health");
@@ -280,7 +280,7 @@ describe("the popup holds Connecting until the first check after a connect ends"
 
 	beforeEach(async () => {
 		h = await createBridgeHarness();
-		h.chrome.seedStorage({ by_jwt: JWT });
+		h.chrome.seedSignIn(JWT);
 		let next = 1;
 		h.api.authNetworkClient.mockImplementation(async () => provisioned(next++));
 		health = await import("../src/utils/proxy-health");
@@ -480,7 +480,7 @@ describe("the background answers a popup's connect once its first check ends", (
 	beforeEach(async () => {
 		vi.resetModules();
 		mock = installChromeMock();
-		mock.seedStorage({ by_jwt: JWT });
+		mock.seedSignIn(JWT);
 		vi.doMock("../src/bridge/api", () => ({
 			authNetworkClient: vi.fn(),
 			removeNetworkClient: vi.fn(async () => true),

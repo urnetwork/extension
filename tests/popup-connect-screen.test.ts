@@ -48,6 +48,7 @@
 // extension or policy keeps the browser's WebRTC setting, or the browser did
 // not take the extension's value, the screen says that sites can still see
 // the real IP address through WebRTC, rather than nothing.
+import { readdirSync } from "node:fs";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { createElement, type FC } from "react";
 import { renderToString } from "react-dom/server";
@@ -71,15 +72,17 @@ const NO_PROVIDERS = "No providers are available at that location.";
 const connection: {
 	status: ConnectionStatus;
 	error: string | null;
+	signInRequired: boolean;
 	outOfBalance: OutOfBalanceAlert | null;
 	clientLimit: ClientLimitAlert | null;
 	blocked: BlockedProxy | null;
-} = { status: "idle", error: null, outOfBalance: null, clientLimit: null, blocked: null };
+} = { status: "idle", error: null, signInRequired: false, outOfBalance: null, clientLimit: null, blocked: null };
 
 vi.mock("@/utils/use-connection-manager", () => ({
 	useConnectionManager: () => ({
 		status: connection.status,
 		error: connection.error,
+		signInRequired: connection.signInRequired,
 		outOfBalance: connection.outOfBalance,
 		clientLimit: connection.clientLimit,
 		blocked: connection.blocked,
@@ -100,7 +103,11 @@ vi.mock("@/utils/use-provider-list-enhanced", () => ({
 		retry: () => {},
 	}),
 }));
-vi.mock("@urnetwork/sdk/react", () => ({ useAuth: () => ({ clearAuth: () => {} }) }));
+// whether the network token is at hand
+const signIn = { tokenHeld: true };
+vi.mock("@/utils/use-sign-in", () => ({
+	useSignIn: () => ({ signedIn: true, tokenHeld: signIn.tokenHeld }),
+}));
 // the notifications permission as the screen's hook reports it
 const alerts: { permission: AlertsPermission } = { permission: "unread" };
 vi.mock("@/utils/use-alerts-permission", () => ({
@@ -149,6 +156,8 @@ beforeEach(() => {
 	mock = installChromeMock();
 	connection.status = "idle";
 	connection.error = null;
+	connection.signInRequired = false;
+	signIn.tokenHeld = true;
 	connection.outOfBalance = null;
 	connection.clientLimit = null;
 	connection.blocked = null;
@@ -316,6 +325,83 @@ describe("popup connect screen", () => {
 		expect(html).toContain(message("extension_waiting_for_provider_held"));
 		expect(html).not.toContain(message("extension_location_unchanged"));
 		expect(buttons(html)).toContain("Disconnect");
+	});
+
+	// Signed in, and the browser restarted since: the network token is gone.
+	describe("no token at hand", () => {
+		beforeEach(() => {
+			signIn.tokenHeld = false;
+		});
+
+		it("asks for nothing while the connection needs none", () => {
+			for (const status of ["idle", "connecting", "connected"] as const) {
+				connection.status = status;
+				const html = render();
+				expect(html, status).not.toContain('data-testid="sign-in-again"');
+				// the menu has the way to sign in
+				expect(html, status).toContain(`>${message("sign_in")}<`);
+			}
+		});
+
+		it("a connect that needs the account: sign in again, not Retry", () => {
+			connection.status = "error";
+			connection.error = message("api_error_sign_in_again");
+			connection.signInRequired = true;
+
+			const html = render();
+
+			expect(count(html, "Sign in again, then try once more.")).toBe(1);
+			expect(buttons(html)).toContain("Sign in");
+			expect(buttons(html)).toContain("Connect");
+			expect(buttons(html)).not.toContain("Retry");
+			// nothing is disconnected by it
+			expect(html).not.toContain(message("out_of_data_buy_data_disconnect_note"));
+		});
+
+		it("a location change that needs it: the browser stays connected where it was", () => {
+			connection.status = "connected";
+			connection.error = message("api_error_sign_in_again");
+			connection.signInRequired = true;
+
+			const html = render();
+
+			expect(count(html, message("api_error_sign_in_again"))).toBe(1);
+			expect(html).toContain(message("extension_location_unchanged"));
+			expect(buttons(html)).toContain("Sign in");
+			expect(buttons(html)).toContain("Disconnect");
+		});
+
+		it("waiting for a provider: the data may be out, and Sign in disconnects first", () => {
+			connection.status = "waiting";
+
+			const html = render();
+
+			expect(html).toContain("You may be out of data. Sign in again to check.");
+			expect(html).toContain("You'll be disconnected so the page can load.");
+			expect(count(html, 'data-testid="sign-in-again"')).toBe(1);
+			expect(buttons(html)).toEqual(expect.arrayContaining(["Disconnect", "Sign in"]));
+		});
+
+		it("signed in again: the ask is gone", () => {
+			signIn.tokenHeld = true;
+			for (const status of ["error", "waiting"] as const) {
+				connection.status = status;
+				connection.error = status === "error" ? message("api_error_sign_in_again") : null;
+				connection.signInRequired = status === "error";
+				const html = render();
+				expect(html, status).not.toContain('data-testid="sign-in-again"');
+				expect(html, status).not.toContain(`>${message("sign_in")}<`);
+			}
+		});
+
+		it("in every language of the extension", () => {
+			for (const key of ["sign_in", "api_error_sign_in_again", "extension_waiting_sign_in"]) {
+				for (const locale of readdirSync("public/_locales")) {
+					expect(message(key, locale), `${key} ${locale}`).not.toBe("");
+					if (!locale.startsWith("en")) expect(message(key, locale), `${key} ${locale}`).not.toBe(message(key));
+				}
+			}
+		});
 	});
 
 	it("connecting: Connecting… and Disconnect, until the connect's first check ends", () => {

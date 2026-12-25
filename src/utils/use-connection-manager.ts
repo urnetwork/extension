@@ -14,6 +14,8 @@ interface UseConnectionManagerResult {
 	// "loading" until the background says how the proxy stands
 	status: ConnectionStatus;
 	error: string | null;
+	// the error is that the connect needs a new sign-in
+	signInRequired: boolean;
 	// the out-of-data alert, kept after a disconnect from it
 	outOfBalance: OutOfBalanceAlert | null;
 	// the device-limit notice, kept after a disconnect from it
@@ -33,6 +35,7 @@ interface UseConnectionManagerResult {
 export function useConnectionManager(): UseConnectionManagerResult {
 	const [status, setStatus] = useState<ConnectionStatus>("loading");
 	const [error, setError] = useState<string | null>(null);
+	const [signInRequired, setSignInRequired] = useState(false);
 	const [outOfBalance, setOutOfBalance] = useState<OutOfBalanceAlert | null>(null);
 	const [clientLimit, setClientLimit] = useState<ClientLimitAlert | null>(null);
 	const [blocked, setBlocked] = useState<BlockedProxy | null>(null);
@@ -51,6 +54,7 @@ export function useConnectionManager(): UseConnectionManagerResult {
 					proxyChangeCbRef.current?.(config);
 				},
 				onError: setError,
+				onSignInRequired: setSignInRequired,
 				onOutOfBalance: setOutOfBalance,
 				onClientLimit: setClientLimit,
 				onBlocked: setBlocked,
@@ -107,6 +111,7 @@ export function useConnectionManager(): UseConnectionManagerResult {
 	return {
 		status,
 		error,
+		signInRequired,
 		outOfBalance,
 		clientLimit,
 		blocked,

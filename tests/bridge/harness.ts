@@ -268,9 +268,8 @@ export async function createBridgeHarness(): Promise<BridgeHarness> {
 					},
 				},
 			});
+			chromeMock.seedSignIn(jwt);
 			chromeMock.seedStorage({
-				by_jwt: jwt,
-				network_name: "testnet",
 				bridge_session: record,
 				proxy_enabled: true,
 				proxy_config: {

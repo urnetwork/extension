@@ -112,7 +112,7 @@ describe("out of data", () => {
 		h = await createBridgeHarness();
 		health = await import("../src/utils/proxy-health");
 		schedule = minuteSchedule(health);
-		h.chrome.seedStorage({ by_jwt: JWT, network_name: "testnet" });
+		h.chrome.seedSignIn(JWT);
 		let next = 1;
 		h.api.authNetworkClient.mockImplementation(async () => provisioned(next++));
 		h.api.subscriptionBalance.mockImplementation(async () => OUT_OF_DATA);

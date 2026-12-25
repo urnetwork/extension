@@ -84,6 +84,7 @@
 import { proxyManager } from "./proxy-manager";
 import { getMessage } from "./i18n";
 import { parseJwtClaims } from "./jwt-claims";
+import { networkToken } from "./network-credential";
 import { notificationsGranted } from "./alerts-permission";
 import {
 	isOutOfData,
@@ -322,10 +323,9 @@ async function reportFailure(report: Extract<ProxyHealthReport, "unanswered" | "
 // does not, null when the list did not come back (no jwt, no client, or the
 // api did not answer).
 async function readClientLimit(): Promise<ClientLimitPrompt | "none" | null> {
-	const result = await chrome.storage.local.get(["by_jwt", STORAGE_KEY_CLIENT_ID]);
-	const jwt = result["by_jwt"];
-	const clientId = result[STORAGE_KEY_CLIENT_ID];
-	if (typeof jwt !== "string" || jwt === "" || typeof clientId !== "string" || clientId === "") return null;
+	const jwt = await networkToken();
+	const clientId = (await chrome.storage.local.get(STORAGE_KEY_CLIENT_ID))[STORAGE_KEY_CLIENT_ID];
+	if (!jwt || typeof clientId !== "string" || clientId === "") return null;
 	try {
 		return await proxyClientLimit(jwt, clientId);
 	} catch {
@@ -378,8 +378,8 @@ export async function reportProxyUnreachable(): Promise<void> {
 // The account's balance as out of data or not, or null when it did not come
 // back: no jwt, or the api did not answer.
 async function readBalance(): Promise<{ outOfData: boolean; plan: OutOfBalancePlan } | null> {
-	const { by_jwt: jwt } = await chrome.storage.local.get("by_jwt");
-	if (typeof jwt !== "string" || jwt === "") return null;
+	const jwt = await networkToken();
+	if (!jwt) return null;
 	let reading: BalanceReading | null;
 	try {
 		reading = await subscriptionBalance(jwt);

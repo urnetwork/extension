@@ -41,7 +41,7 @@ describe("another extension or policy holds the proxy setting", () => {
 
 	beforeEach(async () => {
 		h = await createBridgeHarness();
-		h.chrome.seedStorage({ by_jwt: JWT, network_name: "testnet" });
+		h.chrome.seedSignIn(JWT);
 		let next = 1;
 		h.api.authNetworkClient.mockImplementation(async () => provisioned(next++));
 		probes = 0;

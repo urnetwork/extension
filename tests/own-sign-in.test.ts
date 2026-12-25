@@ -100,7 +100,7 @@ describe("signing a session out on the server", () => {
 		const networkRevokeSession = vi.fn(async () => ({ operation_id: "op", status: "revoked" }));
 		const client = { networkRevokeSession } as unknown as URNetworkApiClient;
 
-		await revokeSession(client, "synthetic.own.token", "synthetic-session");
+		expect(await revokeSession(client, "synthetic.own.token", "synthetic-session")).toBe(true);
 
 		expect(networkRevokeSession).toHaveBeenCalledWith(
 			{},
@@ -109,14 +109,25 @@ describe("signing a session out on the server", () => {
 		);
 	});
 
-	it("never rejects: the local sign-out goes on", async () => {
-		const client = {
-			networkRevokeSession: vi.fn(async () => {
-				throw apiError("timeout");
-			}),
-		} as unknown as URNetworkApiClient;
-
-		await expect(revokeSession(client, "synthetic.own.token", "synthetic-session")).resolves.toBeUndefined();
+	it("never rejects, and says whether a later try can still sign it out", async () => {
+		const answers: Array<[Error, boolean]> = [
+			[apiError("timeout"), false],
+			[apiError("network"), false],
+			[apiError("http", 503), false],
+			[apiError("http", 429), false],
+			// the token was not taken: the next one may be
+			[apiError("http", 401), false],
+			// no such session: there is nothing left to sign out
+			[apiError("http", 404), true],
+		];
+		for (const [error, over] of answers) {
+			const client = {
+				networkRevokeSession: vi.fn(async () => {
+					throw error;
+				}),
+			} as unknown as URNetworkApiClient;
+			expect(await revokeSession(client, "synthetic.own.token", "synthetic-session"), String(error)).toBe(over);
+		}
 	});
 });
 
@@ -129,11 +140,11 @@ describe("the popup's code sign-in", () => {
 		const sent: unknown[] = [];
 		const answer = await requestCodeSignIn("synthetic-code", async (msg) => {
 			sent.push(msg);
-			return { success: true, jwt: "a.b.c", networkName: "testnet" };
+			return { success: true };
 		});
 
 		expect(sent).toEqual([{ type: "POPUP_CODE_SIGN_IN", authCode: "synthetic-code" }]);
-		expect(answer).toEqual({ success: true, jwt: "a.b.c", networkName: "testnet" });
+		expect(answer).toEqual({ success: true });
 		expect(await requestCodeSignIn("x", async () => ({ success: false, code: "session_limit_reached" }))).toEqual({
 			success: false,
 			code: "session_limit_reached",

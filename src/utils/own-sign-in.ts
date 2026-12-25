@@ -14,9 +14,13 @@
 //   point of the token's lifetime the sdk renews at; no page pushes it one;
 // - signs itself out locally when a renewal is rejected: the server ended the
 //   sign-in (revoked in Sessions, signed out, expired);
+// - holds its token for the browser's session only (utils/network-credential.ts),
+//   so after a restart it is signed in without one, and what needs the account
+//   asks for a new sign-in (SIGN_IN_REQUIRED);
 // - signs its session out on the server when it ends its sign-in on purpose
-//   (its popup's sign-out, a setup that replaces it), best effort and
-//   bounded, so a signed-out extension does not stay listed as a live session.
+//   (its popup's sign-out, a setup that replaces it), bounded, so a signed-out
+//   extension does not stay listed as a live session. One it could not sign
+//   out then is kept by its id and signed out by its network's next sign-in.
 //
 // Only the session the extension signed in itself is revoked
 // (STORAGE_KEY_OWN_SESSION_ID): a token a page handed over (an older page's
@@ -108,10 +112,15 @@ export const AUTH_CODE_REFUSED = "auth_code_refused";
 // the sign-in is of another network than the page's
 export const WRONG_NETWORK = "wrong_network";
 
-// The popup's request to sign in with a code, and the background's notice
-// that it signed the extension out (background/index.ts, utils/code-sign-in.ts).
+// The code a connect answers with when it needs the account and the extension
+// holds no token: the browser restarted, or the extension was updated, since
+// the last sign-in (utils/network-credential.ts). The page and the popup
+// branch on it.
+export const SIGN_IN_REQUIRED = "sign_in_required";
+
+// The popup's request to sign in with a code (background/index.ts,
+// utils/code-sign-in.ts).
 export const POPUP_CODE_SIGN_IN = "POPUP_CODE_SIGN_IN";
-export const SIGNED_OUT = "SIGNED_OUT";
 
 function codedError(message: string, code: string): Error & { code: string } {
 	const error = new Error(message) as Error & { code: string };
@@ -181,25 +190,27 @@ export async function redeemOwnSignInCode(
 }
 
 /**
- * Signs a session out on the server with its own token (POST
- * /network/revoke-session), best effort: waits at most
- * `settings.revokeTimeoutMs` and never rejects. A sign-out that does not reach
- * the server leaves the session listed until it expires.
+ * Signs a session out on the server with a token of its network (POST
+ * /network/revoke-session): waits at most `settings.revokeTimeoutMs` and never
+ * rejects. False when a later try can still sign it out: no answer, a server
+ * error, a rate limit, or a token the server did not take. Any other answer is
+ * the end of it.
  */
 export async function revokeSession(
 	client: URNetworkApiClient,
 	byJwt: string,
 	sessionId: string,
 	settings: OwnSignInSettings = defaultOwnSignInSettings(),
-): Promise<void> {
+): Promise<boolean> {
 	try {
 		await client.networkRevokeSession(
 			{},
 			{ session_id: sessionId, operation_id: crypto.randomUUID() },
 			{ token: byJwt, timeoutMs: settings.revokeTimeoutMs },
 		);
-	} catch {
-		// best effort: the local sign-out goes on
+		return true;
+	} catch (error) {
+		return !answerLost(error) && ![401, 429].includes((error as { status?: number }).status ?? 0);
 	}
 }
 

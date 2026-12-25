@@ -37,7 +37,7 @@ describe("an external SET_JWT", () => {
 		}));
 		// the background's start (restore after 2 s) never runs here
 		vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval"] });
-		mock.seedStorage({ by_jwt: STORED, network_name: "testnet" });
+		mock.seedSignIn(STORED);
 		await import("../src/background/index");
 		await settle();
 		mock.resetCalls();
@@ -59,10 +59,10 @@ describe("an external SET_JWT", () => {
 		}
 		await settle();
 
-		expect(mock.getStored("by_jwt")).toBe(STORED);
-		expect(mock.getStored("network_name")).toBe("testnet");
+		expect(mock.heldToken()).toBe(STORED);
+		expect(mock.getStored("signed_in_network")).toMatchObject({ networkId: NETWORK_ID, userId: "user-1" });
 		expect(sendResponse).not.toHaveBeenCalled();
-		expect(mock.runtimeMessages).not.toContainEqual(expect.objectContaining({ type: "JWT_RECEIVED" }));
+		expect(mock.runtimeMessages).toEqual([]);
 		expect(mock.onMessageExternalListeners).toHaveLength(0);
 	});
 

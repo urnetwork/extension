@@ -1,34 +1,17 @@
-import React, { useEffect, useState } from "react";
-import { UrButton, UrInput, UrText } from "@urnetwork/elements/react";
+import React, { useState } from "react";
+import { UrBackButton, UrButton, UrInput, UrText } from "@urnetwork/elements/react";
 import { getMessage } from "@/utils/i18n";
-import { useAuth } from "@urnetwork/sdk/react";
 import { codeSignInFailure, codeSignInFailureText } from "@/utils/code-sign-in";
 import { useCodeSignIn } from "@/utils/use-code-sign-in";
 
-interface JWTReceivedMessage {
-	type: "JWT_RECEIVED";
-	jwt: string;
-	networkName?: string;
-}
-
-// The popup signed out. A code, typed or from SSO, signs the extension in
-// with a session of its own (utils/code-sign-in.ts).
-const AuthInitial: React.FC = () => {
+// The popup signed out, or signing in again (`onBack` goes back). A code,
+// typed or from SSO, signs the extension in with a session of its own
+// (utils/code-sign-in.ts), and the popup follows (AppRoutes.tsx).
+const AuthInitial: React.FC<{ onBack?: () => void }> = ({ onBack }) => {
 	const [authCode, setAuthCode] = useState("");
 	const [ssoLoading, setSsoLoading] = useState(false);
-	const { setAuth } = useAuth();
 	const { signIn, loading, failure, setFailure } = useCodeSignIn();
 	const failureText = codeSignInFailureText(failure);
-
-	useEffect(() => {
-		const messageListener = (message: JWTReceivedMessage) => {
-			if (message.type === "JWT_RECEIVED" && message.jwt) {
-				setAuth(message.jwt, message.networkName);
-			}
-		};
-		chrome.runtime.onMessage.addListener(messageListener);
-		return () => chrome.runtime.onMessage.removeListener(messageListener);
-	}, [setAuth]);
 
 	const handleLogin = async (e?: React.FormEvent) => {
 		if (e) e.preventDefault();
@@ -91,7 +74,15 @@ const AuthInitial: React.FC = () => {
 	};
 
 	return (
-		<div className="h-full w-full flex items-center justify-center" style={{ background: "var(--color-surface-0)" }}>
+		<div
+			className="relative h-full w-full flex items-center justify-center"
+			style={{ background: "var(--color-surface-0)" }}
+		>
+			{onBack && (
+				<div className="absolute top-2 left-2">
+					<UrBackButton label={getMessage("back")} onClick={onBack} />
+				</div>
+			)}
 			<div className="w-full max-w-[300px] text-center">
 				{/* Logo */}
 				<div className="flex justify-center mb-6">

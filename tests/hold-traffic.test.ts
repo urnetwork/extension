@@ -113,7 +113,7 @@ describe("a connected browser with no provider sends nothing on its own route", 
 		// the same module registry as the bridge the harness loaded
 		health = await import("../src/utils/proxy-health");
 		schedule = minuteSchedule(health);
-		h.chrome.seedStorage({ by_jwt: JWT, network_name: "testnet" });
+		h.chrome.seedSignIn(JWT);
 		let next = 1;
 		h.api.authNetworkClient.mockImplementation(async () => provisioned(next++));
 		// tests/setup.ts fails every fetch: no provider answers through the proxy
@@ -306,8 +306,8 @@ describe("Firefox: a suspended or restarted background holds a connected browser
 
 	for (const oldKillSwitch of OLD_KILL_SWITCH) {
 		it(`connected, ${oldLabel(oldKillSwitch)}: no request goes out until the saved connection is read, at the start and after each wake`, async () => {
+			mock.seedSignIn(JWT);
 			mock.seedStorage({
-				by_jwt: JWT,
 				proxy_enabled: true,
 				proxy_config: CONFIG,
 				...(oldKillSwitch === undefined ? {} : { kill_switch_enabled: oldKillSwitch }),
@@ -339,7 +339,8 @@ describe("Firefox: a suspended or restarted background holds a connected browser
 	}
 
 	it("disconnected: once the saved state is read, requests take the browser's own settings", async () => {
-		mock.seedStorage({ by_jwt: JWT, proxy_enabled: false, proxy_config: null });
+		mock.seedSignIn(JWT);
+		mock.seedStorage({ proxy_enabled: false, proxy_config: null });
 
 		const release = await startBackground();
 		expect(listeners).toHaveLength(1);

@@ -27,8 +27,8 @@ const settle = async () => {
 
 function connected(mock: ChromeMock) {
 	mock.setProxyValue(OUR_PROXY);
+	mock.seedSignIn(JWT);
 	mock.seedStorage({
-		by_jwt: JWT,
 		proxy_enabled: true,
 		proxy_config: { host: "SIGNED1.proxy.example.ur", port: 8443, scheme: "https" },
 		proxy_client_id: "client-1",

@@ -67,7 +67,7 @@ describe("the one client's paths", () => {
 		// the same module registry as the bridge the harness loaded
 		health = await import("../../src/utils/proxy-health");
 		schedule = minuteSchedule(health);
-		h.chrome.seedStorage({ by_jwt: JWT, network_name: "testnet" });
+		h.chrome.seedSignIn(JWT);
 		let next = 1;
 		h.api.authNetworkClient.mockImplementation(async () => provisioned(next++));
 	});
@@ -176,7 +176,7 @@ describe("the one client's paths", () => {
 		});
 	});
 
-	it("logout removes the client, and the next connect provisions anew", async () => {
+	it("logout removes the client, and the next sign-in's connect provisions anew", async () => {
 		await h.bridge.connectFromPopup(undefined);
 
 		const session = await h.bridge.endFromPopup();
@@ -185,6 +185,8 @@ describe("the one client's paths", () => {
 		expect(h.chrome.proxyValue()).toEqual(SYSTEM_PROXY);
 		expect(h.api.removeNetworkClient).toHaveBeenCalledWith(clientId(1), JWT);
 		expect(h.chrome.getStored("bridge_session")).toBeUndefined();
+		expect(await h.bridge.connectFromPopup(undefined)).toMatchObject({ ok: false, code: "not_setup" });
+		h.chrome.seedSignIn(JWT);
 		await h.bridge.connectFromPopup(undefined);
 		expect(provisions()).toBe(2);
 	});

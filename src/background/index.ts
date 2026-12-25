@@ -32,6 +32,7 @@ import { initDeviceRpcBridge } from "../bridge/device-rpc";
 import { startSsoFlow } from "../utils/sso";
 import type { FirefoxGlobal } from "../types/firefox-webext";
 import type { CodeSignInAnswer } from "../utils/code-sign-in";
+import { moveStoredSignIn } from "../utils/network-credential";
 import { POPUP_CODE_SIGN_IN } from "../utils/own-sign-in";
 import { isExtensionPageSender } from "../utils/extension-sender";
 import {
@@ -52,6 +53,19 @@ const HEALTH_ALARM_NAME = "node-health-check";
 // connected browser's requests go by the browser's own settings. No-op on
 // Chromium, whose proxy setting outlives the service worker.
 proxyManager.registerFirefoxListener();
+
+// An older version's stored network token, first of all, also signed out or
+// offline (utils/network-credential.ts). The two events start the background
+// for it as the update is installed and as the browser starts, whatever else
+// would.
+function moveSignIn(): void {
+	moveStoredSignIn().catch((err) => {
+		console.error("Failed to move the stored sign-in:", err);
+	});
+}
+moveSignIn();
+chrome.runtime.onInstalled.addListener(moveSignIn);
+chrome.runtime.onStartup.addListener(moveSignIn);
 
 // app content-channel bridge (ur.io app ↔ extension)
 initBridge();
@@ -191,8 +205,8 @@ chrome.storage.local.remove(LEGACY_KILL_SWITCH_KEY).catch((err) => {
 
 // Restore the saved proxy, then replace an older version's multi-IP pool with
 // the install's one client (bridge/background.ts migrateLegacyMultiIp), then
-// move an install that still holds ur.io's token to a session of its own
-// (migrateToOwnSignIn: once, with tries on a backoff).
+// move an install that still holds ur.io's token, or stored its own, to a new
+// session of its own (migrateToOwnSignIn: once, with tries on a backoff).
 function restoreThenMigrate(): void {
 	proxyManager
 		.restoreState()
@@ -219,8 +233,7 @@ if ((globalThis as FirefoxGlobal).browser?.proxy?.onRequest) {
 
 // SSO's page hands back a sign-in code, which signs the extension in with a
 // session of its own, as the popup's code entry does (bridge/background.ts
-// signInWithCode: the redemption's request id, the typed refusals, and
-// JWT_RECEIVED for the popup).
+// signInWithCode: the redemption's request id and the typed refusals).
 async function completeSsoLogin(code: string): Promise<CodeSignInAnswer> {
 	const answer = await signInWithCode(code);
 	if (!answer.success) {

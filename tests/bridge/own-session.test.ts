@@ -76,7 +76,7 @@ async function ownSignedIn(h: BridgeHarness): Promise<LiveSessionSeed> {
 // the extension's identity and its live session exactly as seeded: nothing
 // torn down, nothing replaced
 function expectUntouched(h: BridgeHarness, seed: LiveSessionSeed) {
-	expect(h.chrome.getStored("by_jwt")).toBe(seed.jwt);
+	expect(h.chrome.heldToken()).toBe(seed.jwt);
 	expect(h.chrome.getStored(OWN_SESSION_KEY)).toBe(SESSION_OLD);
 	expect(h.chrome.getStored("bridge_session")).toEqual(seed.record);
 	expect(h.chrome.proxyValue()).toMatchObject({
@@ -125,7 +125,7 @@ describe("the extension's own sign-in", () => {
 			const heldAtRedeem: unknown[] = [];
 			const api = serveApi({
 				[REDEEM]: () => {
-					heldAtRedeem.push(h.chrome.getStored("by_jwt"), h.chrome.getStored("bridge_session"));
+					heldAtRedeem.push(h.chrome.heldToken(), h.chrome.getStored("bridge_session"));
 					return { json: { by_jwt: NEW_TOKEN } };
 				},
 				[REVOKE]: revoked,
@@ -158,17 +158,16 @@ describe("the extension's own sign-in", () => {
 			expect(heldAtRedeem).toEqual([OLD_TOKEN, seed.record]);
 
 			// its own sign-in now, marked as the extension's own session
-			expect(h.chrome.getStored("by_jwt")).toBe(NEW_TOKEN);
+			expect(h.chrome.heldToken()).toBe(NEW_TOKEN);
 			expect(h.chrome.getStored(OWN_SESSION_KEY)).toBe(SESSION_NEW);
-			// the old identity torn down: proxy off, the client released with
-			// the old token
-			expect(h.chrome.proxyValue()).toEqual(SYSTEM_PROXY);
-			expect(h.chrome.getStored("bridge_session")).toBeUndefined();
-			expect(h.api.removeNetworkClient).toHaveBeenCalledWith(seed.record.clientId, OLD_TOKEN);
-			// and its own session signed out on the server, with its own token
+			// the same account: its hosted proxy stays, and the browser on it
+			expect(h.chrome.proxyValue()).toMatchObject({ rules: { singleProxy: { host: seed.proxyHostLabel } } });
+			expect(h.chrome.getStored("bridge_session")).toEqual(seed.record);
+			expect(h.api.removeNetworkClient).not.toHaveBeenCalled();
+			// its earlier session signed out on the server, with the new token
 			expect(api.callsTo(REVOKE)).toEqual([
 				expect.objectContaining({
-					authorization: `Bearer ${OLD_TOKEN}`,
+					authorization: `Bearer ${NEW_TOKEN}`,
 					body: { session_id: SESSION_OLD, operation_id: expect.stringMatching(UUID) },
 				}),
 			]);
@@ -187,7 +186,7 @@ describe("the extension's own sign-in", () => {
 			const [first, second] = api.callsTo(REDEEM);
 			expect(api.callsTo(REDEEM)).toHaveLength(2);
 			expect(second.body).toEqual(first.body);
-			expect(h.chrome.getStored("by_jwt")).toBe(NEW_TOKEN);
+			expect(h.chrome.heldToken()).toBe(NEW_TOKEN);
 		});
 
 		it("sends it once more only: with no answer the old sign-in stays as it was", async () => {
@@ -267,7 +266,7 @@ describe("the extension's own sign-in", () => {
 			const res = await app.request("SETUP", { jwt: pageToken });
 
 			expect(res.ok).toBe(true);
-			expect(h.chrome.getStored("by_jwt")).toBe(pageToken);
+			expect(h.chrome.heldToken()).toBe(pageToken);
 			// the page's session: the extension's sign-out never revokes it
 			expect(h.chrome.getStored(OWN_SESSION_KEY)).toBeUndefined();
 			// the extension's own old session is over, and signed out
@@ -287,7 +286,7 @@ describe("the extension's own sign-in", () => {
 
 			expect(res).toMatchObject({ ok: true, data: { status: "renewed" } });
 			expect(api.callsTo(RENEW)).toEqual([expect.objectContaining({ authorization: `Bearer ${OLD_TOKEN}` })]);
-			expect(h.chrome.getStored("by_jwt")).toBe(renewed);
+			expect(h.chrome.heldToken()).toBe(renewed);
 			expect(h.chrome.getStored(OWN_SESSION_KEY)).toBe(SESSION_OLD);
 			// nothing reconnects or is released
 			expect(h.chrome.proxySettingsSetCalls).toHaveLength(0);
@@ -314,7 +313,8 @@ describe("the extension's own sign-in", () => {
 
 			expect(res).toMatchObject({ ok: true, data: { status: "signed_out" } });
 			// signed out the way the popup's sign-out does
-			for (const key of ["by_jwt", "network_name", OWN_SESSION_KEY, "selected_connect_location", "bridge_session"]) {
+			expect(h.chrome.heldToken()).toBeUndefined();
+			for (const key of ["signed_in_network", OWN_SESSION_KEY, "selected_connect_location", "bridge_session"]) {
 				expect(h.chrome.getStored(key), key).toBeUndefined();
 			}
 			expect(h.chrome.proxyValue()).toEqual(SYSTEM_PROXY);
@@ -324,8 +324,7 @@ describe("the extension's own sign-in", () => {
 			// the server ended the session: nothing to sign out there
 			expect(api.callsTo(REVOKE)).toHaveLength(0);
 			expect(h.chrome.alarms.has(OWN_ALARM)).toBe(false);
-			// an open popup and the ur.io tabs hear of it
-			expect(h.chrome.runtimeMessages).toContainEqual({ type: "SIGNED_OUT" });
+			// the ur.io tabs hear of it
 			expect(app.events).toContainEqual(
 				expect.objectContaining({ event: "USER_CHANGED", payload: { user: null } }),
 			);
@@ -338,7 +337,7 @@ describe("the extension's own sign-in", () => {
 			const res = await app.request("RENEW_SESSION");
 
 			expect(res.ok).toBe(false);
-			expect(h.chrome.getStored("by_jwt")).toBe(OLD_TOKEN);
+			expect(h.chrome.heldToken()).toBe(OLD_TOKEN);
 		});
 	});
 
@@ -350,7 +349,7 @@ describe("the extension's own sign-in", () => {
 		};
 		const changeToken = (newValue: string | undefined) => {
 			for (const listener of h.chrome.onStorageChangedListeners) {
-				listener({ by_jwt: { newValue } }, "local");
+				listener({ by_jwt: { newValue } }, "session");
 			}
 		};
 
@@ -375,7 +374,7 @@ describe("the extension's own sign-in", () => {
 
 			fire();
 
-			await vi.waitFor(() => expect(h.chrome.getStored("by_jwt")).toBe(renewed));
+			await vi.waitFor(() => expect(h.chrome.heldToken()).toBe(renewed));
 			await settle();
 			expectAlarmInWindow(h.chrome, renewed);
 		});
@@ -392,7 +391,7 @@ describe("the extension's own sign-in", () => {
 			expect(when - before).toBeGreaterThanOrEqual(15 * 60 * 1000);
 			expect(when - Date.now()).toBeLessThanOrEqual(15 * 60 * 1000);
 			expect(api.callsTo(RENEW)).toHaveLength(1);
-			expect(h.chrome.getStored("by_jwt")).toBe(OLD_TOKEN);
+			expect(h.chrome.heldToken()).toBe(OLD_TOKEN);
 		});
 
 		it("a rejected renewal signs the extension out", async () => {
@@ -401,7 +400,7 @@ describe("the extension's own sign-in", () => {
 
 			fire();
 
-			await vi.waitFor(() => expect(h.chrome.getStored("by_jwt")).toBeUndefined());
+			await vi.waitFor(() => expect(h.chrome.heldToken()).toBeUndefined());
 			await settle();
 			expect(h.chrome.getStored("bridge_session")).toBeUndefined();
 			expect(h.chrome.alarms.has(OWN_ALARM)).toBe(false);
@@ -416,7 +415,7 @@ describe("the extension's own sign-in", () => {
 			const api = serveApi({
 				[RENEW]: () => {
 					// the popup signs in anew while the renewal is out
-					h.chrome.seedStorage({ by_jwt: signedInAnew });
+					h.chrome.seedSignIn(signedInAnew);
 					return answer;
 				},
 			});
@@ -424,15 +423,15 @@ describe("the extension's own sign-in", () => {
 			fire();
 			await vi.waitFor(() => expect(api.callsTo(RENEW)).toHaveLength(1));
 			await settle();
-			expect(h.chrome.getStored("by_jwt")).toBe(signedInAnew);
+			expect(h.chrome.heldToken()).toBe(signedInAnew);
 
 			// nor does a rejection sign the new sign-in out
-			h.chrome.seedStorage({ by_jwt: OLD_TOKEN });
+			h.chrome.seedSignIn(OLD_TOKEN);
 			answer = { status: 401, json: { error: "session_revoked" } };
 			fire();
 			await vi.waitFor(() => expect(api.callsTo(RENEW)).toHaveLength(2));
 			await settle();
-			expect(h.chrome.getStored("by_jwt")).toBe(signedInAnew);
+			expect(h.chrome.heldToken()).toBe(signedInAnew);
 			expect(h.chrome.getStored("bridge_session")).toBeDefined();
 		});
 	});
@@ -496,21 +495,19 @@ describe("the extension's own sign-in", () => {
 	});
 
 	describe("the popup's code sign-in (and SSO's)", () => {
-		it("signs in with a session of its own and hands the popup its token", async () => {
+		it("signs in with a session of its own, and the popup never gets its token", async () => {
 			const api = serveApi({ [REDEEM]: () => ({ json: { by_jwt: NEW_TOKEN } }) });
 
 			const answer = await h.bridge.signInWithCode("synthetic-code-1");
 
-			expect(answer).toEqual({ success: true, jwt: NEW_TOKEN, networkName: "testnet" });
+			expect(answer).toEqual({ success: true });
 			expect(api.callsTo(REDEEM)[0].body).toEqual({
 				auth_code: "synthetic-code-1",
 				request_id: expect.stringMatching(UUID),
 			});
-			expect(h.chrome.getStored("by_jwt")).toBe(NEW_TOKEN);
+			expect(h.chrome.heldToken()).toBe(NEW_TOKEN);
 			expect(h.chrome.getStored(OWN_SESSION_KEY)).toBe(SESSION_NEW);
-			expect(h.chrome.runtimeMessages).toContainEqual(
-				expect.objectContaining({ type: "JWT_RECEIVED", jwt: NEW_TOKEN }),
-			);
+			expect(JSON.stringify(h.chrome.runtimeMessages)).not.toContain(NEW_TOKEN);
 		});
 
 		it("answers the session cap's refusal and a refused code by their codes", async () => {
@@ -529,7 +526,7 @@ describe("the extension's own sign-in", () => {
 				success: false,
 				code: "auth_code_refused",
 			});
-			expect(h.chrome.getStored("by_jwt")).toBeUndefined();
+			expect(h.chrome.heldToken()).toBeUndefined();
 		});
 	});
 });
@@ -554,14 +551,14 @@ describe("the renewal alarm at service worker start", () => {
 
 	it("a stored sign-in without an alarm gets one in its renewal window", async () => {
 		vi.spyOn(Date, "now").mockReturnValue(T0_S * 1000);
-		const mock = await startWorker((m) => m.seedStorage({ by_jwt: OLD_TOKEN }));
+		const mock = await startWorker((m) => m.seedSignIn(OLD_TOKEN));
 		expectAlarmInWindow(mock, OLD_TOKEN);
 	});
 
 	it("an alarm already set is kept: a worker that starts every minute never moves a retry", async () => {
 		const retryAt = Date.now() + 15 * 60 * 1000;
 		const mock = await startWorker((m) => {
-			m.seedStorage({ by_jwt: OLD_TOKEN });
+			m.seedSignIn(OLD_TOKEN);
 			m.alarms.set(OWN_ALARM, { when: retryAt });
 		});
 		expect(mock.alarmCreateCalls).toEqual([]);

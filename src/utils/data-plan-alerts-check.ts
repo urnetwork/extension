@@ -5,6 +5,7 @@
 import { subscriptionBalance, subscriptionWindows, type SubscriptionWindow } from "../bridge/api";
 import { notificationsGranted } from "./alerts-permission";
 import { parseJwtClaims } from "./jwt-claims";
+import { networkToken } from "./network-credential";
 import { proxyManager } from "./proxy-manager";
 import type { BalanceReading, GetMessage } from "./out-of-balance";
 import {
@@ -32,9 +33,11 @@ import {
 
 type Account = { jwt: string; networkId: string | null; claimsPro: boolean };
 
+// null also when the token is not at hand (utils/network-credential.ts): there
+// is nothing to read with until the next sign-in
 async function signedInAccount(): Promise<Account | null> {
-	const { by_jwt: jwt } = await chrome.storage.local.get("by_jwt");
-	if (typeof jwt !== "string" || jwt === "") return null;
+	const jwt = await networkToken();
+	if (!jwt) return null;
 	const claims = parseJwtClaims(jwt);
 	return {
 		jwt,

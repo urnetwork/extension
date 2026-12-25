@@ -1,9 +1,8 @@
 import { MemoryRouter } from "react-router-dom";
 import "./App.css";
 import { AppRoutes } from "./components/AppRoutes";
-import { chromeStorageAdapter } from "../utils/storage-adapter";
 import { extensionClientInfoHeaders } from "../utils/client-info";
-import { AuthProvider, URNetworkAPIProvider } from "@urnetwork/sdk/react";
+import { URNetworkAPIProvider } from "@urnetwork/sdk/react";
 
 // the popup's api requests carry the extension's client info, as the
 // service worker's do (utils/api-client.ts)
@@ -16,9 +15,7 @@ export default function App() {
 	return (
 		<MemoryRouter>
 			<URNetworkAPIProvider config={apiConfig}>
-				<AuthProvider storage={chromeStorageAdapter} onAuthChange={() => {}}>
-					<AppRoutes />
-				</AuthProvider>
+				<AppRoutes />
 			</URNetworkAPIProvider>
 		</MemoryRouter>
 	);

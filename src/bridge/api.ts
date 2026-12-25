@@ -1,7 +1,8 @@
 // URnetwork api calls for the background bridge service, over the sdk's
 // generated api client (utils/api-client.ts). The popup uses the SDK React
 // hooks for the same endpoints; the background service worker calls them
-// directly with the stored by_jwt, passed in per call.
+// directly with the network token (utils/network-credential.ts), passed in per
+// call.
 import { isURNetworkApiError, type OpenAPI } from "@urnetwork/sdk/client";
 import { extensionApiClient } from "../utils/api-client";
 import type { BalanceReading, CryptoTermReading } from "../utils/out-of-balance";

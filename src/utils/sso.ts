@@ -134,11 +134,6 @@ export async function parseSsoCompleteUrl(
 	}
 }
 
-export async function getSsoCode(): Promise<string | null> {
-	const result = await chrome.storage.local.get("sso_code");
-	return (result["sso_code"] as string | undefined) ?? null;
-}
-
 export async function storeSsoState(state: string): Promise<void> {
 	await chrome.storage.local.set({
 		[SSO_STATE_KEY]: state,

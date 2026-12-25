@@ -70,6 +70,6 @@ describe("bridge origin gating", () => {
 		await expect(
 			app.request("REFRESH_JWT", { byJwt: makeJwt({ network_id: NETWORK_ID }) }),
 		).rejects.toThrow(/no message listener/);
-		expect(h.chrome.getStored("by_jwt")).toBeUndefined();
+		expect(h.chrome.heldToken()).toBeUndefined();
 	});
 });

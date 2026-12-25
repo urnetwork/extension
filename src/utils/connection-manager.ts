@@ -26,6 +26,7 @@
 //
 // Not safe for concurrent use: the popup drives one instance at a time.
 import { getMessage } from "./i18n";
+import { SIGN_IN_REQUIRED } from "./own-sign-in";
 import {
 	connectCheckPending,
 	proxyHealthReportWithPlan,
@@ -100,6 +101,8 @@ export interface ConnectionManagerCallbacks {
 	// (connected, waiting or out of balance) is a location change that did not
 	// happen.
 	onError: (message: string | null) => void;
+	// whether the failure onError says is that the connect needs a new sign-in
+	onSignInRequired?: (required: boolean) => void;
 	onOutOfBalance?: (alert: OutOfBalanceAlert | null) => void;
 	onClientLimit?: (alert: ClientLimitAlert | null) => void;
 	onBlocked?: (blocked: BlockedProxy | null) => void;
@@ -181,6 +184,7 @@ export class ConnectionManager {
 		this.operationLock = true;
 		this.show("connecting");
 		this.callbacks.onError(null);
+		this.callbacks.onSignInRequired?.(false);
 		try {
 			let answer: BackgroundAnswer;
 			try {
@@ -207,9 +211,12 @@ export class ConnectionManager {
 			}
 			// the server's own reason when it refused (a plan limit, a rate limit);
 			// the background's own failures read as the popup's translated one
-			const reason =
-				(!OWN_FAILURE_CODES.includes(answer?.code ?? "") && answer?.error) ||
-				getMessage("extension_connect_failed");
+			const signInRequired = answer?.code === SIGN_IN_REQUIRED;
+			const reason = signInRequired
+				? getMessage("api_error_sign_in_again")
+				: (!OWN_FAILURE_CODES.includes(answer?.code ?? "") && answer?.error) ||
+					getMessage("extension_connect_failed");
+			this.callbacks.onSignInRequired?.(signInRequired);
 			if (view?.enabled) {
 				this.showView(view, await this.readHeldReport());
 				this.callbacks.onError(reason);

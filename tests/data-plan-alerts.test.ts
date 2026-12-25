@@ -348,7 +348,7 @@ describe("the background's check", () => {
 			subscriptionWindows: (...args: unknown[]) => api.subscriptionWindows(...args),
 			issueWelcomeOffer: vi.fn(async () => null),
 		}));
-		mock.seedStorage({ by_jwt: JWT });
+		mock.seedSignIn(JWT);
 		check = await import("../src/utils/data-plan-alerts-check");
 		alerts = await import("../src/utils/data-plan-alerts");
 	});
@@ -594,7 +594,7 @@ describe("the background's check", () => {
 		expect(await check.runDataPlanAlerts(deps(), NOW)).toEqual({ lowData: null, proEnding: null });
 		expect(await check.dataPlanAlerts(NOW)).toEqual(alerts.NO_ALERTS);
 
-		mock.storageData.delete("by_jwt");
+		mock.sessionData.delete("by_jwt");
 		api.subscriptionBalance = vi.fn(async () => free(300 * MIB));
 		expect(await check.runDataPlanAlerts(deps(), NOW)).toEqual({ lowData: null, proEnding: null });
 		expect(await check.dataPlanAlerts(NOW)).toEqual(alerts.NO_ALERTS);

@@ -15,7 +15,7 @@ const LOCALHOST_PAGE = "http://localhost:8099/";
 
 test("the control bridge refuses a localhost page: no verb, SETUP and GET_USER included", async () => {
 	const h = await createBridgeHarness();
-	h.chrome.seedStorage({ by_jwt: makeJwt({ network_id: NETWORK_ID, network_name: "testnet" }) });
+	h.chrome.seedSignIn(makeJwt({ network_id: NETWORK_ID, network_name: "testnet" }));
 
 	const page = h.connectSender({ url: LOCALHOST_PAGE, origin: "http://localhost:8099", frameId: 0 });
 

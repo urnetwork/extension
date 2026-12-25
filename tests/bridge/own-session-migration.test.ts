@@ -148,7 +148,7 @@ describe("an install that holds ur.io's token", () => {
 
 		renewNow(h);
 
-		await vi.waitFor(() => expect(h.chrome.getStored("by_jwt")).toBeUndefined());
+		await vi.waitFor(() => expect(h.chrome.heldToken()).toBeUndefined());
 	});
 
 	it("moves to a session of its own at its start, and then ur.io's sign-out leaves it signed in", async () => {
@@ -166,7 +166,7 @@ describe("an install that holds ur.io's token", () => {
 		// ur.io's session is left alone
 		expect(api.callsTo(REVOKE)).toEqual([]);
 
-		expect(h.chrome.getStored("by_jwt")).toBe(OWN_TOKEN);
+		expect(h.chrome.heldToken()).toBe(OWN_TOKEN);
 		expect(h.chrome.getStored(OWN_SESSION_KEY)).toBe(SESSION_OWN);
 		expect(h.chrome.getStored(MIGRATION_KEY)).toBeUndefined();
 		expect(h.chrome.alarms.has(MIGRATION_ALARM)).toBe(false);
@@ -190,8 +190,8 @@ describe("an install that holds ur.io's token", () => {
 		await vi.waitFor(() => expect(api.callsTo(RENEW)).toHaveLength(1));
 		await settle();
 		expect(api.callsTo(RENEW)[0].authorization).toBe(bearer(OWN_TOKEN));
-		expect(h.chrome.getStored("by_jwt")).not.toBe(OWN_TOKEN);
-		expect(h.chrome.getStored("by_jwt")).toEqual(expect.any(String));
+		expect(h.chrome.heldToken()).not.toBe(OWN_TOKEN);
+		expect(h.chrome.heldToken()).toEqual(expect.any(String));
 		expect(h.chrome.getStored(OWN_SESSION_KEY)).toBe(SESSION_OWN);
 		expect(h.chrome.getStored("bridge_session")).toMatchObject({ signedProxyId: "SIGNED1" });
 
@@ -257,7 +257,7 @@ describe("an install that holds ur.io's token", () => {
 				expect(await h.bridge.migrateToOwnSignIn()).toBe("failed");
 				await settle();
 
-				expect(h.chrome.getStored("by_jwt")).toBe(URIO_TOKEN);
+				expect(h.chrome.heldToken()).toBe(URIO_TOKEN);
 				expect(h.chrome.getStored(OWN_SESSION_KEY)).toBeUndefined();
 				expect(h.chrome.getStored("bridge_session")).toEqual(seed.record);
 				expect(h.chrome.proxyValue()).toMatchObject({ rules: { singleProxy: { host: seed.proxyHostLabel } } });
@@ -278,7 +278,7 @@ describe("an install that holds ur.io's token", () => {
 
 			expect(await h.bridge.migrateToOwnSignIn()).toBe("failed");
 			expect(api.callsTo(REDEEM)).toEqual([]);
-			expect(h.chrome.getStored("by_jwt")).toBe(URIO_TOKEN);
+			expect(h.chrome.heldToken()).toBe(URIO_TOKEN);
 			expect(h.chrome.getStored("bridge_session")).toEqual(seed.record);
 		});
 
@@ -287,7 +287,7 @@ describe("an install that holds ur.io's token", () => {
 			const { api } = server({ redeem: () => ({ json: { by_jwt: otherNetwork } }) });
 
 			expect(await h.bridge.migrateToOwnSignIn()).toBe("failed");
-			expect(h.chrome.getStored("by_jwt")).toBe(URIO_TOKEN);
+			expect(h.chrome.heldToken()).toBe(URIO_TOKEN);
 			expect(api.callsTo(REVOKE)).toHaveLength(1);
 			expect(api.callsTo(REVOKE)[0].authorization).toBe(bearer(otherNetwork));
 			expect(api.callsTo(REVOKE)[0].body).toMatchObject({ session_id: SESSION_OWN });
@@ -311,15 +311,16 @@ describe("an install that holds ur.io's token", () => {
 		// tries at 0, 2 h, 10 h and 18 h
 		expect(tries()).toBe(4);
 		expect(h.chrome.getStored(MIGRATION_KEY)).toEqual({ failures: 4, nextAttemptAt: t0 + 26 * HOUR });
-		expect(h.chrome.getStored("by_jwt")).toBe(URIO_TOKEN);
+		expect(h.chrome.heldToken()).toBe(URIO_TOKEN);
 	});
 
 	it("a sign-in of its own needs no migration, nor does no sign-in", async () => {
 		const { api } = server();
-		h.chrome.seedStorage({ by_jwt: OWN_TOKEN, [OWN_SESSION_KEY]: SESSION_OWN });
+		h.chrome.seedSignIn(OWN_TOKEN);
+		h.chrome.seedStorage({ [OWN_SESSION_KEY]: SESSION_OWN });
 		expect(await h.bridge.migrateToOwnSignIn()).toBe("not_needed");
 
-		h.chrome.seedStorage({ by_jwt: undefined });
+		h.chrome.restartBrowser();
 		expect(await h.bridge.migrateToOwnSignIn()).toBe("not_needed");
 		expect(api.calls).toEqual([]);
 	});
@@ -328,13 +329,13 @@ describe("an install that holds ur.io's token", () => {
 		const popupToken = networkToken({ network_id: NETWORK_ID, session_id: "0e0e0e0e-0000-4000-8000-000000000005" });
 		const { api } = server({
 			redeem: () => {
-				h.chrome.seedStorage({ by_jwt: popupToken });
+				h.chrome.seedSignIn(popupToken);
 				return { json: { by_jwt: OWN_TOKEN } };
 			},
 		});
 
 		expect(await h.bridge.migrateToOwnSignIn()).toBe("not_needed");
-		expect(h.chrome.getStored("by_jwt")).toBe(popupToken);
+		expect(h.chrome.heldToken()).toBe(popupToken);
 		expect(api.callsTo(REVOKE)).toHaveLength(1);
 		expect(api.callsTo(REVOKE)[0].authorization).toBe(bearer(OWN_TOKEN));
 	});
