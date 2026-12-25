@@ -404,6 +404,21 @@ describe("after the browser restarted", () => {
 		});
 	}
 
+	it("another network's sign-in leaves the hosted proxy's release to its own network's next one", async () => {
+		await h.bridge.endFromPopup();
+		serveApi(redeemsFor(token(SESSION_B, OTHER_NETWORK_ID, "user-2")));
+		await h.bridge.signInWithCode("code-1");
+		expect((await app.request("CONNECT", {})).ok).toBe(true);
+		expect(h.api.removeNetworkClient).not.toHaveBeenCalled();
+
+		serveApi(redeemsFor(TOKEN_B));
+		await h.bridge.signInWithCode("code-1");
+		expect((await app.request("CONNECT", {})).ok).toBe(true);
+
+		expect(h.api.removeNetworkClient).toHaveBeenCalledWith(seed.record.clientId, TOKEN_B);
+		expect(h.chrome.getStored("pending_release_clients")).toBeUndefined();
+	});
+
 	it("signs out here at once, and the server's part waits for the network's next sign-in", async () => {
 		h.chrome.seedStorage({ selected_connect_location: "{}" });
 		await h.bridge.endFromPopup();

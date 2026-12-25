@@ -409,6 +409,12 @@ async function liveClientIds(): Promise<string[]> {
 	return clientIds;
 }
 
+// The network the saved client belongs to: a record without one predates it and
+// is the stored identity's.
+async function savedClientNetworkId(): Promise<string | null> {
+	return (await loadBridgeSession())?.networkId ?? (await signedInNetworkId());
+}
+
 // Releases `clientIds` and every pending client except `liveClientIdList`
 // (utils/client-release.ts). With no jwt nothing can be released, so the
 // clients are only written down for a later pass.
@@ -418,12 +424,16 @@ async function releaseBridgeClients(
 	jwt: string | null,
 ): Promise<void> {
 	if (!jwt) {
-		await addPendingReleaseClients(clientIds.filter((id) => !liveClientIdList.includes(id)));
+		await addPendingReleaseClients(
+			clientIds.filter((id) => !liveClientIdList.includes(id)),
+			await signedInNetworkId(),
+		);
 		return;
 	}
 	await releaseClients(
 		clientIds,
 		liveClientIdList,
+		jwtNetworkId(jwt),
 		async (clientId) => (await removeNetworkClient(clientId, jwt)) !== false,
 	);
 }
@@ -434,7 +444,7 @@ async function releaseLegacyPool(jwt: string | null, savedClientId: string | nul
 	const legacyClientIds = await storedMultiClientIds();
 	await chrome.storage.local.remove(MULTI_IP_SLOTS_KEY);
 	if (legacyClientIds.length === 0) return;
-	await addPendingReleaseClients(legacyClientIds);
+	await addPendingReleaseClients(legacyClientIds, await signedInNetworkId());
 	await chromeStorageAdapter.removeItem(STORAGE_KEY_MULTI_CLIENT_IDS);
 	await releaseBridgeClients([], savedClientId ? [savedClientId] : [], jwt);
 }
@@ -644,10 +654,11 @@ async function provisionClient(
 		// written down before anything here can fail, and taken off once it is
 		// the saved client; a client that does not become it is released, never
 		// left active on the server
-		await addPendingReleaseClients([newClientId]);
+		await addPendingReleaseClients([newClientId], networkId);
 	}
 	// what the browser is connected through until the new client replaces it
 	const replacedClientIds = (await liveClientIds()).filter((id) => id !== newClientId);
+	const replacedNetworkId = await savedClientNetworkId();
 	const releaseNewClient = async () => {
 		if (newClientId) {
 			await releaseBridgeClients([newClientId], replacedClientIds, jwt);
@@ -731,7 +742,7 @@ async function provisionClient(
 	// removed before this answers, so the network holds two clients only for
 	// this moment. A failed release stays pending for a later pass.
 	if (0 < replacedClientIds.length) {
-		await addPendingReleaseClients(replacedClientIds);
+		await addPendingReleaseClients(replacedClientIds, replacedNetworkId);
 		await chromeStorageAdapter.removeItem(STORAGE_KEY_MULTI_CLIENT_IDS);
 		await chrome.storage.local.remove(MULTI_IP_SLOTS_KEY);
 	}
@@ -767,7 +778,7 @@ async function giveBackInstallClients(jwt: string, networkId: string | null): Pr
 	if (clientIds.length === 0) {
 		return false;
 	}
-	await addPendingReleaseClients(clientIds);
+	await addPendingReleaseClients(clientIds, networkId);
 	closeAllDeviceRpcConnections("device session replaced");
 	await clearBridgeSession();
 	await chromeStorageAdapter.removeItem(STORAGE_KEY_CLIENT_ID);
@@ -1155,6 +1166,7 @@ async function endInternal(reason: string, jwtOverride?: string | null): Promise
 	// that stops midway, leaves the client to a later pass
 	await addPendingReleaseClients(
 		[record?.clientId, storedClientId].filter((id): id is string => Boolean(id)),
+		await savedClientNetworkId(),
 	);
 	await clearBridgeSession();
 	await chromeStorageAdapter.removeItem(STORAGE_KEY_CLIENT_ID);
@@ -1647,6 +1659,7 @@ async function replaceClient(ownJwt: string): Promise<void> {
 	}
 	await addPendingReleaseClients(
 		[record?.clientId, storedClientId].filter((id): id is string => Boolean(id)),
+		await savedClientNetworkId(),
 	);
 	await clearBridgeSession();
 	await chromeStorageAdapter.removeItem(STORAGE_KEY_CLIENT_ID);

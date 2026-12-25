@@ -15,6 +15,10 @@
 //   pass retries it, up to `maxAttempts` passes in all.
 // A pass never releases a client the caller names live (the applied pool or
 // the bridge session), and drops a live client from the list.
+// A client is released with a token of its own network only: the server answers
+// another network's as it answers a client that is gone. One written down with
+// no token at hand (utils/network-credential.ts) waits for its network's next
+// sign-in here, also while the extension is signed in to another.
 //
 // The popup and the background service worker both read and write the list
 // with no lock between them (chrome.storage has no compare-and-set): two
@@ -34,7 +38,7 @@ export function defaultClientReleaseSettings(): ClientReleaseSettings {
 	return {
 		// a pass runs on each connect, reconnect, renewal and disconnect, so ten
 		// spans a few days of ordinary use, and a client the server will never
-		// release (removed already, or another network's) stops being retried
+		// release stops being retried
 		maxAttempts: 10,
 	};
 }
@@ -43,7 +47,17 @@ export function defaultClientReleaseSettings(): ClientReleaseSettings {
 // release; false (or a rejection) keeps it pending for a later pass.
 export type ReleaseClientFn = (clientId: string) => Promise<boolean>;
 
-type PendingReleaseClient = { clientId: string; attempts: number };
+type PendingReleaseClient = {
+	clientId: string;
+	attempts: number;
+	// the network it belongs to, and when it was written down (epoch ms); an
+	// older version's entry has neither, and any token's pass tries it
+	networkId?: string;
+	since?: number;
+};
+
+// The server's idle reap, after which a client that waits for its network is gone.
+const IDLE_REAP_MS = 30 * 24 * 60 * 60 * 1000;
 
 async function loadPendingReleaseClients(): Promise<PendingReleaseClient[]> {
 	const raw = await chromeStorageAdapter.getItem(STORAGE_KEY_PENDING_RELEASE_CLIENTS);
@@ -51,11 +65,13 @@ async function loadPendingReleaseClients(): Promise<PendingReleaseClient[]> {
 	try {
 		const parsed: unknown = JSON.parse(raw);
 		if (!Array.isArray(parsed)) return [];
+		const oldest = Date.now() - IDLE_REAP_MS;
 		return parsed.filter(
 			(entry): entry is PendingReleaseClient =>
 				typeof entry?.clientId === "string" &&
 				entry.clientId !== "" &&
-				typeof entry.attempts === "number",
+				typeof entry.attempts === "number" &&
+				(typeof entry.since !== "number" || oldest < entry.since),
 		);
 	} catch {
 		return [];
@@ -75,14 +91,18 @@ export async function pendingReleaseClientIds(): Promise<string[]> {
 	return (await loadPendingReleaseClients()).map((entry) => entry.clientId);
 }
 
-/** Writes clients down as pending release without releasing them yet. */
-export async function addPendingReleaseClients(clientIds: string[]): Promise<void> {
+function pendingEntry(clientId: string, networkId: string | null): PendingReleaseClient {
+	return { clientId, attempts: 0, ...(networkId ? { networkId } : {}), since: Date.now() };
+}
+
+/** Writes clients of `networkId` (null: not known) down as pending release without releasing them yet. */
+export async function addPendingReleaseClients(clientIds: string[], networkId: string | null): Promise<void> {
 	if (clientIds.length === 0) return;
 	const pending = await loadPendingReleaseClients();
 	const known = new Set(pending.map((entry) => entry.clientId));
 	for (const clientId of clientIds) {
 		if (clientId && !known.has(clientId)) {
-			pending.push({ clientId, attempts: 0 });
+			pending.push(pendingEntry(clientId, networkId));
 			known.add(clientId);
 		}
 	}
@@ -99,42 +119,43 @@ export async function removePendingReleaseClients(clientIds: string[]): Promise<
 
 /**
  * Releases `clientIds` and every client already pending, except
- * `liveClientIds`. A client whose release fails stays pending with the
- * attempt counted, until `settings.maxAttempts`.
+ * `liveClientIds`, with `release`, which asks with a token of `networkId`
+ * (null: not known). A client whose release fails stays pending with the
+ * attempt counted, until `settings.maxAttempts`; another network's stays as it
+ * is.
  */
 export async function releaseClients(
 	clientIds: string[],
 	liveClientIds: string[],
+	networkId: string | null,
 	release: ReleaseClientFn,
 	settings: ClientReleaseSettings = defaultClientReleaseSettings(),
 ): Promise<void> {
 	const live = new Set(liveClientIds);
-	const attemptsByClientId = new Map<string, number>();
-	for (const entry of await loadPendingReleaseClients()) {
-		attemptsByClientId.set(entry.clientId, entry.attempts);
-	}
+	const pending = await loadPendingReleaseClients();
+	const known = new Set(pending.map((entry) => entry.clientId));
 	for (const clientId of clientIds) {
-		if (clientId && !attemptsByClientId.has(clientId)) {
-			attemptsByClientId.set(clientId, 0);
+		if (clientId && !known.has(clientId)) {
+			pending.push(pendingEntry(clientId, networkId));
+			known.add(clientId);
 		}
 	}
-	const candidates = [...attemptsByClientId.entries()].filter(([clientId]) => !live.has(clientId));
-	if (candidates.length === 0 && attemptsByClientId.size === 0) return;
+	if (pending.length === 0) return;
 
-	const outcomes = await Promise.all(
-		candidates.map(async ([clientId, attempts]) => {
-			let released: boolean;
-			try {
-				released = await release(clientId);
-			} catch {
-				released = false;
-			}
-			return { clientId, attempts: attempts + 1, released };
-		}),
+	const kept = await Promise.all(
+		pending
+			.filter((entry) => !live.has(entry.clientId))
+			.map(async (entry): Promise<PendingReleaseClient | null> => {
+				if (networkId && entry.networkId && entry.networkId !== networkId) return entry;
+				let released: boolean;
+				try {
+					released = await release(entry.clientId);
+				} catch {
+					released = false;
+				}
+				const attempts = entry.attempts + 1;
+				return released || settings.maxAttempts <= attempts ? null : { ...entry, attempts };
+			}),
 	);
-	await storePendingReleaseClients(
-		outcomes
-			.filter((outcome) => !outcome.released && outcome.attempts < settings.maxAttempts)
-			.map((outcome) => ({ clientId: outcome.clientId, attempts: outcome.attempts })),
-	);
+	await storePendingReleaseClients(kept.filter((entry): entry is PendingReleaseClient => entry !== null));
 }
