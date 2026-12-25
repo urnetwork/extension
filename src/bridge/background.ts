@@ -468,6 +468,7 @@ async function connectInternal(location: ConnectLocation | undefined): Promise<C
 	const saved =
 		record &&
 		!record.replaceOnConnect &&
+		(record.deviceSent || !recordLocation(record)?.connect_location_id?.client_id) &&
 		(!record.networkId || record.networkId === networkId) &&
 		recordLocationKey(record) === connectLocationKey(location)
 			? record
@@ -672,6 +673,7 @@ async function provisionClient(
 		expirationTime: pr.expiration_time,
 		locationId: connectLocationPageId(location),
 		locationKey: connectLocationKey(location),
+		deviceSent: Boolean(location?.connect_location_id?.client_id),
 		networkId,
 	};
 	await saveBridgeSession(record);
