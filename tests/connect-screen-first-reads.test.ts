@@ -5,7 +5,10 @@
 // Until 2026-12-25 the answer was shown whatever had changed since it was
 // asked for. When an app moved the device to another location while the popup
 // was opening, the popup showed it for a moment and then went back to the
-// location from before, until the next change.
+// location from before, until the next change. The toggle's second read, after
+// a save that failed, was shown the same way. And a location the background had
+// stored (persistLocation) read as none, so a popup opened again showed the
+// best available provider in its place.
 //
 // The screen's own effects run here (react-dom/server runs none): a small
 // hooks runtime stands in for react, and what the screen returns is looked at
@@ -178,13 +181,18 @@ describe("what changes while the connect screen's first reads are out", () => {
 	let mock: ChromeMock;
 	let runtime: HooksRuntime;
 	let answer: () => void;
+	let held: Promise<void>;
+	// the answers asked for from now on wait for `answer`
+	function hold(): void {
+		held = new Promise<void>((resolve) => {
+			answer = resolve;
+		});
+	}
 
 	beforeEach(() => {
 		mock = installChromeMock();
 		shared.status = "idle";
-		const held = new Promise<void>((resolve) => {
-			answer = resolve;
-		});
+		hold();
 		const local = mock.chrome.storage.local as unknown as { get: (key: string) => Promise<unknown> };
 		const get = local.get;
 		local.get = async (key) => {
@@ -256,6 +264,23 @@ describe("what changes while the connect screen's first reads are out", () => {
 		expect(says("Lyon, France")).toBe(true);
 	});
 
+	it("shows the location the background stored", async () => {
+		mock.seedStorage({
+			selected_connect_location: { name: "Paris", connect_location_id: { location_id: "paris" } },
+		});
+		await open();
+		await answered();
+		expect(location()).toBe("Paris");
+	});
+
+	it("shows the best available provider for a stored location it cannot read", async () => {
+		mock.seedStorage({ selected_connect_location: "{" });
+		await open();
+		await answered();
+		expect(find({ locationKey: "best-available-provider" })).toBeDefined();
+		expect(syncs()).toBe(false);
+	});
+
 	it("keeps the location an app moved the device to", async () => {
 		storeLyon();
 		await open();
@@ -292,6 +317,55 @@ describe("what changes while the connect screen's first reads are out", () => {
 		expect(syncs()).toBe(true);
 		expect(says("Paris, France")).toBe(true);
 		expect(says("Lyon, France")).toBe(false);
+	});
+
+	const turn = async () => {
+		(find({ label: message("sync_device_location_with_provider") })?.onToggle as () => void)();
+		await settle();
+	};
+	// the toggle is on, turning it off could not be saved, and what is stored is
+	// being read again
+	async function failToTurnOff(): Promise<void> {
+		mock.seedStorage({ [STORAGE_KEY_GEO_ENABLED]: true, [STORAGE_KEY_GEO_POSITION]: position("Lyon, France") });
+		await open();
+		await answered();
+		hold();
+		const local = mock.chrome.storage.local as unknown as { set: (items: unknown) => Promise<void> };
+		const set = local.set;
+		local.set = () => Promise.reject(new Error("synthetic: storage refused"));
+		await turn();
+		local.set = set;
+		expect(syncs()).toBe(true);
+	}
+
+	it("shows what is stored after a save that failed", async () => {
+		await failToTurnOff();
+		await answered();
+		expect(syncs()).toBe(true);
+		expect(says("Lyon, France")).toBe(true);
+	});
+
+	it("keeps a newer position after a save that failed", async () => {
+		await failToTurnOff();
+		store(STORAGE_KEY_GEO_POSITION, position("Paris, France"));
+		await answered();
+		expect(says("Paris, France")).toBe(true);
+		expect(says("Lyon, France")).toBe(false);
+	});
+
+	it("keeps the toggle's newer state after a save that failed", async () => {
+		await failToTurnOff();
+		store(STORAGE_KEY_GEO_ENABLED, false);
+		await answered();
+		expect(syncs()).toBe(false);
+	});
+
+	it("keeps the toggle as it was turned again after a save that failed", async () => {
+		await failToTurnOff();
+		await turn();
+		expect(syncs()).toBe(false);
+		await answered();
+		expect(syncs()).toBe(false);
 	});
 
 	it("keeps saying that another extension took the WebRTC setting", async () => {

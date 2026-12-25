@@ -186,6 +186,7 @@ import {
 	connectLocationPageId,
 	locationIdKey,
 } from "../utils/connect-location-key";
+import { STORAGE_KEY_SELECTED_LOCATION, storedSelectedLocation } from "../utils/selected-location";
 import {
 	clearFailedClient,
 	clearProxyHealth,
@@ -236,9 +237,6 @@ const STORAGE_KEY_CLIENT_ID = "proxy_client_id";
 // (migrateLegacyMultiIp).
 const STORAGE_KEY_MULTI_CLIENT_IDS = "multi_ip_client_ids";
 const MULTI_IP_SLOTS_KEY = "multi_ip_slots";
-// the popup's displayed pick (popup/components/ConnectScreen.tsx), stored as
-// JSON by the popup and as an object by persistLocation
-const STORAGE_KEY_SELECTED_LOCATION = "selected_connect_location";
 
 const ownSignInSettings = defaultOwnSignInSettings();
 
@@ -840,7 +838,7 @@ async function followHostedProxiesInternal(): Promise<void> {
 		// rather than leave the browser waiting at a proxy that is gone
 		await questionClient(record.clientId);
 	}
-	const outcome = await connectInternal(record ? recordLocation(record) : await storedPopupLocation());
+	const outcome = await connectInternal(record ? recordLocation(record) : await storedSelectedLocation());
 	if (outcome.ok) {
 		// an open popup shows the connection
 		chrome.runtime
@@ -1581,19 +1579,6 @@ function pageLocation(locationId: string | null): ConnectLocation | undefined {
 		: undefined;
 }
 
-async function storedPopupLocation(): Promise<ConnectLocation | undefined> {
-	const result = await chrome.storage.local.get(STORAGE_KEY_SELECTED_LOCATION);
-	const value: unknown = result[STORAGE_KEY_SELECTED_LOCATION];
-	if (typeof value === "string") {
-		try {
-			return JSON.parse(value) as ConnectLocation;
-		} catch {
-			return undefined;
-		}
-	}
-	return value && typeof value === "object" ? (value as ConnectLocation) : undefined;
-}
-
 async function handleVerb(
 	verb: string,
 	payload: Record<string, unknown> | undefined,
@@ -1902,7 +1887,7 @@ export async function migrateLegacyMultiIp(): Promise<void> {
 
 	await serialize(async () => {
 		if (poolConnected) {
-			await connectInternal(await storedPopupLocation());
+			await connectInternal(await storedSelectedLocation());
 			return;
 		}
 		if (isProRequired(await keptHostedProxies(jwtNetworkId(await getJwt())))) {

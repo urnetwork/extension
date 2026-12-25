@@ -24,6 +24,7 @@ import { useAuth } from "@urnetwork/sdk/react";
 import { useNavigate } from "react-router-dom";
 import { getMessage, locationDisplayName } from "@/utils/i18n";
 import type { ConnectLocation } from "@/utils/sdk-types";
+import { STORAGE_KEY_SELECTED_LOCATION, storedSelectedLocation } from "@/utils/selected-location";
 import { chromeStorageAdapter } from "@/utils/storage-adapter";
 import { fetchIpInfo, type IpInfo } from "@/utils/ip-info";
 import { REACHABLE, addressChanged, reachabilityAfterIpCheck, reachabilityAtStatus } from "@/utils/ip-reachability";
@@ -47,8 +48,6 @@ import {
 	STORAGE_KEY_GEO_POSITION,
 	type GeoSyncPosition,
 } from "@/content/geo-protocol";
-
-const STORAGE_KEY_LOCATION = "selected_connect_location";
 
 // a stored setting not read yet
 const UNREAD: SettingToggleState = { value: null, saving: false, failed: false };
@@ -158,41 +157,43 @@ export const ConnectScreen: React.FC = () => {
 	const [geoSync, setGeoSync] = useState<SettingToggleState>(UNREAD);
 	const [geoPosition, setGeoPosition] = useState<GeoSyncPosition | null>(null);
 
+	// how often each was changed: a change while a read is out is newer than
+	// the read's answer
+	const geoChangesRef = useRef({ enabled: 0, position: 0 });
+
+	const readGeoSync = useCallback(async () => {
+		const asked = { ...geoChangesRef.current };
+		const [enabled, position] = await Promise.all([getGeoSyncEnabled(), getGeoSyncPosition()]);
+		const changes = geoChangesRef.current;
+		if (changes.enabled === asked.enabled) setGeoSync((state) => ({ ...state, value: enabled }));
+		if (changes.position === asked.position) setGeoPosition(position);
+	}, []);
+
 	useEffect(() => {
-		let cancelled = false;
-		// a change while the first read is out is newer than its answer
-		let enabledChanged = false;
-		let positionChanged = false;
-		Promise.all([getGeoSyncEnabled(), getGeoSyncPosition()]).then(([enabled, position]) => {
-			if (cancelled) return;
-			if (!enabledChanged) setGeoSync((state) => ({ ...state, value: enabled }));
-			if (!positionChanged) setGeoPosition(position);
-		});
+		void readGeoSync();
 		const onStorageChanged = (
 			changes: Record<string, chrome.storage.StorageChange>,
 			area: string,
 		) => {
 			if (area !== "local") return;
 			if (changes[STORAGE_KEY_GEO_ENABLED]) {
-				enabledChanged = true;
+				geoChangesRef.current.enabled++;
 				const enabled = changes[STORAGE_KEY_GEO_ENABLED].newValue === true;
 				setGeoSync((state) => (state.saving ? state : { ...state, value: enabled }));
 			}
 			if (changes[STORAGE_KEY_GEO_POSITION]) {
-				positionChanged = true;
+				geoChangesRef.current.position++;
 				const next = changes[STORAGE_KEY_GEO_POSITION].newValue;
 				setGeoPosition(next && typeof next === "object" ? (next as GeoSyncPosition) : null);
 			}
 		};
 		chrome.storage.onChanged.addListener(onStorageChanged);
-		return () => {
-			cancelled = true;
-			chrome.storage.onChanged.removeListener(onStorageChanged);
-		};
-	}, []);
+		return () => chrome.storage.onChanged.removeListener(onStorageChanged);
+	}, [readGeoSync]);
 
 	const handleGeoSyncToggle = useCallback(() => {
 		if (geoSync.value === null || geoSync.saving) return;
+		geoChangesRef.current.enabled++;
 		if (geoSync.value) setGeoPosition(null);
 		void toggleSetting(
 			geoSync,
@@ -204,11 +205,9 @@ export const ConnectScreen: React.FC = () => {
 		).then(async (done) => {
 			if (!done.failed) return;
 			// a failed save may have stored part of the change: show what is stored
-			const [enabled, position] = await Promise.all([getGeoSyncEnabled(), getGeoSyncPosition()]);
-			setGeoSync((state) => ({ ...state, value: enabled }));
-			setGeoPosition(position);
+			await readGeoSync();
 		});
-	}, [geoSync]);
+	}, [geoSync, readGeoSync]);
 
 	useEffect(() => {
 		onProxyChange(() => {});
@@ -281,17 +280,10 @@ export const ConnectScreen: React.FC = () => {
 
 				const [vpnResponse, storedLocation] = await Promise.all([
 					chrome.runtime.sendMessage({ type: "GET_VPN_STATE" }),
-					chromeStorageAdapter.getItem(STORAGE_KEY_LOCATION),
+					storedSelectedLocation().catch(() => undefined),
 				]);
 				if (cancelled) return;
-				if (storedLocation && !locationChangedRef.current) {
-					try {
-						setSelectedLocation(JSON.parse(storedLocation));
-					} catch {
-						await chromeStorageAdapter.removeItem(STORAGE_KEY_LOCATION);
-					}
-				}
-				if (cancelled) return;
+				if (storedLocation && !locationChangedRef.current) setSelectedLocation(storedLocation);
 				const answer = vpnResponse as { success?: boolean; state?: { enabled?: boolean }; view?: ProxyView } | undefined;
 				// an older background answers without a view
 				view = answer?.view ?? (answer?.success
@@ -355,14 +347,14 @@ export const ConnectScreen: React.FC = () => {
 	// ── location selection ────────────────────────────────────────────────────
 
 	// stores the displayed pick (the background reads it on an older version's
-	// upgrade, bridge/background.ts storedPopupLocation)
+	// upgrade, utils/selected-location.ts)
 	const showLocation = useCallback(async (location: ConnectLocation | null) => {
 		locationChangedRef.current = true;
 		setSelectedLocation(location);
 		if (location) {
-			await chromeStorageAdapter.setItem(STORAGE_KEY_LOCATION, JSON.stringify(location));
+			await chromeStorageAdapter.setItem(STORAGE_KEY_SELECTED_LOCATION, JSON.stringify(location));
 		} else {
-			await chromeStorageAdapter.removeItem(STORAGE_KEY_LOCATION);
+			await chromeStorageAdapter.removeItem(STORAGE_KEY_SELECTED_LOCATION);
 		}
 	}, []);
 
@@ -446,7 +438,7 @@ export const ConnectScreen: React.FC = () => {
 		// the install's hosted proxy client belongs to the network logging out,
 		// connected or not: the background takes the proxy off and removes it
 		await endSession();
-		await chromeStorageAdapter.removeItem(STORAGE_KEY_LOCATION);
+		await chromeStorageAdapter.removeItem(STORAGE_KEY_SELECTED_LOCATION);
 		clearAuth();
 		setIsLoggingOut(false);
 	}, [endSession, clearAuth]);
