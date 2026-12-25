@@ -1676,7 +1676,7 @@ async function handleVerb(
 				if (performanceProfile !== undefined) {
 					await storePerformanceProfile(performanceProfile);
 				}
-				return connectInternal(pageLocation(locationId));
+				return connectFromPage(locationId);
 			});
 			if (!outcome.ok) {
 				const err = new Error(outcome.error) as Error & { code?: string };
@@ -1706,7 +1706,7 @@ async function handleVerb(
 			const name = typeof payload?.name === "string" ? payload.name : undefined;
 			const session = await getSessionInfo();
 			if (!session.connected) {
-				const outcome = await serialize(() => connectInternal(pageLocation(locationId)));
+				const outcome = await serialize(() => connectFromPage(locationId, name));
 				if (!outcome.ok) {
 					const err = new Error(outcome.error) as Error & { code?: string };
 					err.code = outcome.code;
@@ -1743,6 +1743,21 @@ function payloadPerformanceProfile(
 	return payload?.performanceProfile === undefined
 		? undefined
 		: parsePerformanceProfile(payload.performanceProfile);
+}
+
+// A page's connect. The popup shows, and connects at, the location the page
+// connected: one the user picks in the popup meanwhile is newer and stays, and
+// the stored one stays when it is the same, since it may hold what the page
+// does not send (a CONNECT sends no name). Run serialized.
+async function connectFromPage(locationId: string | null, name?: string): Promise<ConnectOutcome> {
+	const location = pageLocation(locationId);
+	const storedKey = async () => connectLocationKey(await storedSelectedLocation());
+	const before = await storedKey();
+	const outcome = await connectInternal(location);
+	if (outcome.ok && before !== connectLocationKey(location) && (await storedKey()) === before) {
+		await persistLocation(locationId, name);
+	}
+	return outcome;
 }
 
 // Persist the current location so the popup and the saved client stay in

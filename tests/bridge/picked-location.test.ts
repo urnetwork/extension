@@ -6,6 +6,10 @@
 // kept looking for providers, and no page loaded until another location was
 // picked. The client such a connect made was saved for the device, so the
 // next connect there would apply it again.
+//
+// And a location that ur.io connected while the browser was not connected
+// reached the popup only from 2026-12-25 on: it showed the location from before,
+// and its Connect went there.
 import { beforeEach, describe, expect, it } from "vitest";
 import type { ConnectLocation } from "../../src/utils/sdk-types";
 import { createBridgeHarness, makeJwt, NETWORK_ID, type BridgeHarness } from "./harness";
@@ -66,6 +70,56 @@ describe("the picked location", () => {
 		expect((await h.bridge.connectFromPopup(DEVICE)).ok).toBe(true);
 		expect(askedFor()).toEqual([{ client_id: "device-1" }, { client_id: "device-1" }]);
 		expect(h.chrome.getStored("bridge_session")).toMatchObject({ clientId: "client-2" });
+	});
+
+	// what the popup shows, and connects at
+	const stored = async () => (await import("../../src/utils/selected-location")).storedSelectedLocation();
+	const PARIS = { name: "Paris", connect_location_id: { location_id: "paris" } } as ConnectLocation;
+	const LYON = { name: "Lyon", country_code: "fr", connect_location_id: { location_id: "lyon" } } as ConnectLocation;
+	const inPopup = (location: ConnectLocation) =>
+		h.chrome.seedStorage({ selected_connect_location: JSON.stringify(location) });
+
+	it("the popup shows a location ur.io connected", async () => {
+		inPopup(LYON);
+		const app = h.connect();
+		expect((await app.request("SET_LOCATION", { locationId: "paris", name: "Paris" })).ok).toBe(true);
+		expect(await stored()).toEqual(PARIS);
+		// an open popup hears of it
+		const told = (h.chrome.runtimeMessages as Array<{ type?: string }>).filter((m) => m.type === "LOCATION_UPDATED");
+		expect(told).toEqual([{ type: "LOCATION_UPDATED", locationId: "paris", name: "Paris" }]);
+	});
+
+	it("the popup shows best available once ur.io connected there", async () => {
+		inPopup(LYON);
+		expect((await h.connect().request("CONNECT")).ok).toBe(true);
+		expect(await stored()).toBe(undefined);
+	});
+
+	it("the popup keeps the name of the place ur.io connected", async () => {
+		inPopup(LYON);
+		expect((await h.connect().request("CONNECT", { locationId: "lyon" })).ok).toBe(true);
+		expect(await stored()).toEqual(LYON);
+	});
+
+	it("the popup keeps its location when ur.io could not connect", async () => {
+		inPopup(LYON);
+		h.api.authNetworkClient.mockImplementation(async () => ({
+			proxy_config_result: null,
+			error: { message: "synthetic: refused" },
+		}));
+		expect((await h.connect().request("SET_LOCATION", { locationId: "paris", name: "Paris" })).ok).toBe(false);
+		expect(await stored()).toEqual(LYON);
+	});
+
+	it("a location picked in the popup while ur.io connects stays", async () => {
+		const nice = { name: "Nice", connect_location_id: { location_id: "nice" } } as ConnectLocation;
+		inPopup(LYON);
+		h.api.authNetworkClient.mockImplementation(async () => {
+			inPopup(nice);
+			return provisioned(9);
+		});
+		expect((await h.connect().request("SET_LOCATION", { locationId: "paris", name: "Paris" })).ok).toBe(true);
+		expect(await stored()).toEqual(nice);
 	});
 
 	it("a client an earlier version made for a place is kept", async () => {
