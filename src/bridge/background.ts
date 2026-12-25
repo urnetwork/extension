@@ -52,8 +52,20 @@
 // signed in without a token: GET_STATUS and GET_USER answer the user, the
 // hosted proxy goes on, connects and disconnects, and only what asks the
 // server about the account needs a new sign-in.
+//
+// Pro bought on ur.io for the extension (utils/pro-step.ts; PING's proSignIn and
+// proPurchase):
+//   PRO_SIGN_IN {haveNetworkId?} — the page in the tab the Pro step opened asks
+//     to be signed in to the extension's account. same_account when ur.io's
+//     network is the extension's already; code {authCode, networkId,
+//     networkName}, a one-use sign-in code, once for the tab; signed_out; and
+//     unavailable for any other tab, a second question, or a code that could
+//     not be made, for which the page uses ur.io's own sign-in.
+//   PRO_PURCHASE {networkId, state} — what becomes of a purchase: confirming
+//     (paid, not on the account yet), on (the network has Pro), ended (nothing
+//     was paid). A hint that has the plan read again; answered ok at once.
 // The extension renews its token itself on an alarm (OWN_SESSION_RENEW_ALARM)
-// at networkTokenRenewalTime of the token, set whenever by_jwt changes and at
+// at networkTokenRenewalTime of the token, set whenever the token changes and at
 // service worker start; a renewal that did not come back is tried again after
 // renewRetryMs. An install from before, which holds ur.io's token, moves to a
 // session of its own by itself (migrateToOwnSignIn), and leaves ur.io's alone;
@@ -85,6 +97,17 @@
 // stays active on the server until its idle reap (about 30 days after its last
 // use), counting against the network's cap of active proxies.
 //
+// Hosted proxies can be part of Pro (utils/hosted-proxies.ts has the states and
+// why the proxy comes off). A network the server refuses one is not connected:
+// connectInternal asks first when that was the server's last word, and
+// provisionClient answers the refusal, decided on its reason. Neither gives the
+// install's client back, removes it or replaces it, on any path: a later
+// upgrade turns the same proxy back on, and until then nothing could be made in
+// its place. A browser that is connected through a refused proxy is taken off
+// it and told (endRefusedInternal), and connected again by itself once the
+// server no longer refuses it (followHostedProxiesInternal), through the client
+// it kept and with no new sign-in. A word that does not come refuses nothing.
+//
 // The one exception to "device state does not flow through the bridge" is
 // SET_PROVIDER_LOCATIONS, and it is a data-source decision, not a sync
 // channel: the geolocation override (content/geo-main.ts) needs the oldest
@@ -112,10 +135,18 @@ import { proxyManager, type ProxyConfig } from "../utils/proxy-manager";
 import { PROXY_CONTROL_REFUSALS, isControlRefusal, type ProxyView } from "../utils/proxy-control";
 import { chromeStorageAdapter } from "../utils/storage-adapter";
 import { BRIDGE_CAPABILITIES, BRIDGE_PORT_NAME, type PortRequestFrame } from "./protocol";
-import { activeProxyClientIds, authNetworkClient, removeNetworkClient } from "./api";
+import {
+	WELCOME_OFFER_REFUSED,
+	activeProxyClientIds,
+	authNetworkClient,
+	issueWelcomeOffer,
+	networkProxyList,
+	proOffer,
+	removeNetworkClient,
+} from "./api";
 import { buildAuthParams } from "../utils/auth-params";
 import { parseJwtClaims } from "../utils/jwt-claims";
-import { networkTokenRenewalTime, renewNetworkToken } from "@urnetwork/sdk/client";
+import { createSignInCode, networkTokenRenewalTime, renewNetworkToken } from "@urnetwork/sdk/client";
 import { extensionApiClient } from "../utils/api-client";
 import {
 	OWN_SESSION_RENEW_ALARM,
@@ -179,9 +210,46 @@ import {
 	connectLocationPageId,
 	locationIdKey,
 } from "../utils/connect-location-key";
-import { clearFailedClient, clearProxyHealth, failedClientId, reportProxyUnreachable } from "../utils/proxy-health";
+import {
+	clearFailedClient,
+	clearProxyHealth,
+	failedClientId,
+	questionClient,
+	reportProxyUnreachable,
+} from "../utils/proxy-health";
+import {
+	PRO_STEP_OFFER_SURFACE,
+	asksForWelcomeOffer,
+	forgetProPurchase,
+	isProTabOf,
+	keptProPurchase,
+	noteWelcomeOfferAsked,
+	openProTab,
+	proTabClosed,
+	reportProPurchase,
+	takeProTabSignIn,
+} from "../utils/pro-step";
 import { closeAllDeviceRpcConnections } from "./device-rpc";
 import { resetDataPlanAlerts } from "../utils/data-plan-alerts";
+import {
+	HOSTED_PROXIES_ALARM,
+	HOSTED_PROXIES_REFUSAL,
+	PROXY_RESUMED_MESSAGE,
+	PRO_REQUIRED_READING,
+	clearHostedProxiesEnded,
+	forgetHostedProxies,
+	hostedProxiesEnded,
+	hostedProxiesInQuestion,
+	isProRequired,
+	isProRequiredRefusal,
+	keepHostedProxies,
+	keptHostedProxies,
+	noteHostedProxies,
+	scheduleHostedProxiesRead,
+	startHostedProxiesEnded,
+	tellHostedProxiesEnded,
+	type HostedProxiesReading,
+} from "../utils/hosted-proxies";
 
 // An older version's session renewal alarm. Nothing renews now: an alarm left
 // by one is cleared when it fires.
@@ -194,6 +262,13 @@ const STORAGE_KEY_MULTI_CLIENT_IDS = "multi_ip_client_ids";
 const MULTI_IP_SLOTS_KEY = "multi_ip_slots";
 
 const ownSignInSettings = defaultOwnSignInSettings();
+
+// a connect that needs a token when none is at hand; an older ur.io page shows
+// the sentence as it is
+const SIGN_IN_AGAIN = {
+	error: "Sign in to the extension again, then try once more.",
+	code: SIGN_IN_REQUIRED,
+} as const;
 
 export type BridgeUser = {
 	networkId: string | null;
@@ -224,6 +299,11 @@ function serialize<T>(fn: () => Promise<T>): Promise<T> {
 function jwtNetworkId(jwt: string | null): string | null {
 	const networkId = jwt ? parseJwtClaims(jwt)?.network_id : null;
 	return typeof networkId === "string" && networkId !== "" ? networkId : null;
+}
+
+// the signed-in network, also without a token at hand
+async function signedInNetworkId(): Promise<string | null> {
+	return (await signedInNetwork())?.networkId ?? null;
 }
 
 // who is signed in, also without a token at hand
@@ -412,6 +492,15 @@ async function connectInternal(location: ConnectLocation | undefined): Promise<C
 		return { ok: false, error: refusal.message, code: refusal.code };
 	}
 	const networkId = network.networkId;
+	// refused before a proxy is set, the saved client's or one that stands in:
+	// it would carry nothing. Without a token the server can't be asked again,
+	// so its last word stands until the person signs in
+	if (jwt && (await connectNeedsPro(jwt, networkId))) {
+		return refuseForPro(networkId, HOSTED_PROXIES_REFUSAL.message);
+	}
+	if (!jwt && isProRequired(await keptHostedProxies(networkId))) {
+		return { ok: false, ...SIGN_IN_AGAIN };
+	}
 
 	const record = await loadBridgeSession();
 	const saved =
@@ -427,12 +516,7 @@ async function connectInternal(location: ConnectLocation | undefined): Promise<C
 		return applySavedClient(saved, jwt, networkId);
 	}
 	if (!jwt) {
-		// an older ur.io page shows the sentence as it is
-		return {
-			ok: false,
-			error: "Sign in to the extension again, then try once more.",
-			code: SIGN_IN_REQUIRED,
-		};
+		return { ok: false, ...SIGN_IN_AGAIN };
 	}
 
 	// the api is asked before there is a proxy of the connect's own: the saved
@@ -512,6 +596,7 @@ async function applySavedClient(
 	}
 	// a connect starts the health count afresh and ends a report of a wait
 	await clearProxyHealth();
+	await clearHostedProxiesEnded();
 	await releaseLegacyPool(jwt, record.clientId);
 
 	const session = await getSessionInfo();
@@ -527,6 +612,9 @@ async function applySavedClient(
 // creates the new one in that slot (giveBackInstallClients), since it keeps one.
 // `giveBack: false` keeps the refusal instead, and the browser on the client
 // it has (a replacement nobody asked for: migrateToOwnSignIn).
+// A refusal because hosted proxies are part of Pro is not the cap's, whatever
+// flags it carries: nothing is given back for it and no second create is tried
+// (refuseForPro).
 async function provisionClient(
 	location: ConnectLocation | undefined,
 	jwt: string,
@@ -537,6 +625,7 @@ async function provisionClient(
 	let result = await authNetworkClient(authParams, jwt);
 	const gaveBack =
 		options.giveBack !== false &&
+		!isProRequiredRefusal(result.error) &&
 		Boolean(result.error?.client_limit_exceeded) &&
 		(await giveBackInstallClients(jwt, networkId));
 	if (gaveBack) {
@@ -564,6 +653,11 @@ async function provisionClient(
 			await releaseBridgeClients([newClientId], replacedClientIds, jwt);
 		}
 	};
+
+	if (result.error && isProRequiredRefusal(result.error)) {
+		await releaseNewClient();
+		return refuseForPro(networkId, result.error.message);
+	}
 
 	if (result.error) {
 		const code = result.error.upgrade_required
@@ -632,6 +726,7 @@ async function provisionClient(
 	}
 	await clearProxyHealth();
 	await clearFailedClient();
+	await clearHostedProxiesEnded();
 	// The client this one replaced, and an older version's pool, are over:
 	// removed before this answers, so the network holds two clients only for
 	// this moment. A failed release stays pending for a later pass.
@@ -703,6 +798,324 @@ async function leaveGivenBackProxy(): Promise<void> {
 	broadcast("SESSION_CHANGED", { session, reason: session.connected ? "changed" : "disconnect" });
 }
 
+// ---- hosted proxies as a part of Pro (utils/hosted-proxies.ts) --------------
+
+// What the server says now about the network's hosted proxies, kept; null when
+// its list did not come back.
+async function readHostedProxies(jwt: string): Promise<HostedProxiesReading | null> {
+	const list = await networkProxyList(jwt).catch(() => null);
+	return list ? noteHostedProxies(jwt, list) : null;
+}
+
+// Whether the server refuses the network a hosted proxy, so that a connect is
+// not started. It is asked only when that was its last word, or its end time
+// has passed (hostedProxiesInQuestion): no other connect waits on a read. A
+// list that does not come back refuses nothing: the network may have Pro by
+// now, so the connect goes on as any other, and the server still has the last
+// word on it (a refused create, or the first check of the proxy).
+async function connectNeedsPro(jwt: string, networkId: string | null): Promise<boolean> {
+	if (!hostedProxiesInQuestion(await keptHostedProxies(networkId), Date.now())) {
+		return false;
+	}
+	return isProRequired(await readHostedProxies(jwt));
+}
+
+// A connect the server refuses because the network needs Pro: kept, so the
+// popup shows it, and a browser that is connected through a proxy is taken off
+// it, since the server refuses that one too. The install's client and its
+// saved record stay as they are.
+async function refuseForPro(networkId: string | null, message: string): Promise<ConnectOutcome> {
+	await keepHostedProxies(networkId, PRO_REQUIRED_READING);
+	if ((await proxyManager.getActualProxyState()).enabled) {
+		await endRefusedInternal(networkId);
+	}
+	return { ok: false, error: message, code: HOSTED_PROXIES_REFUSAL.code };
+}
+
+// Takes off the proxy the server refuses, and says so: the toolbar badge, the
+// extension's page, and an open popup. Unlike a Disconnect it is written down
+// (startHostedProxiesEnded), so the extension connects again once the server no
+// longer refuses. The install's client, its record and an older version's pool
+// stay: nothing is released.
+async function endRefusedInternal(networkId: string | null): Promise<void> {
+	await startHostedProxiesEnded(networkId, Date.now());
+	closeAllDeviceRpcConnections("device session disconnected");
+	try {
+		await proxyManager.disable();
+	} catch (err) {
+		console.error("Failed to take off a proxy the server refuses:", err);
+	}
+	if ((await proxyManager.getActualProxyState()).enabled) {
+		// still set, so nothing went out directly: the next check tries again
+		await clearHostedProxiesEnded();
+		return;
+	}
+	await clearProxyHealth();
+	await clearGeoSyncPosition();
+	broadcast("SESSION_CHANGED", { session: await getSessionInfo(), reason: "pro_required" });
+	chrome.runtime.sendMessage({ type: "PROXY_HEALTH", outcome: "pro_required" }).catch(() => {});
+	await tellHostedProxiesEnded();
+}
+
+// Brings the browser in line with what the server last said, right after it
+// said it. Refused: a proxy that is still set comes off. Not refused: a browser
+// that was taken off a refused proxy is connected again where it was. A browser
+// the user left disconnected is left so. Run serialized.
+async function followHostedProxiesInternal(): Promise<void> {
+	const networkId = await signedInNetworkId();
+	if (isProRequired(await keptHostedProxies(networkId))) {
+		if ((await proxyManager.getActualProxyState()).enabled) {
+			await endRefusedInternal(networkId);
+		}
+		return;
+	}
+	const ended = await hostedProxiesEnded();
+	if (!ended || ended.networkId !== networkId) {
+		return;
+	}
+	const record = await loadBridgeSession();
+	if (record?.clientId) {
+		// unused since the proxy came off, so the server's idle reap can have
+		// removed it by now: the connect asks, and makes a new one if it did,
+		// rather than leave the browser waiting at a proxy that is gone
+		await questionClient(record.clientId);
+	}
+	const outcome = await connectInternal(record ? recordLocation(record) : await storedConnectLocation());
+	if (outcome.ok) {
+		// an open popup shows the connection
+		chrome.runtime
+			.sendMessage({ type: PROXY_RESUMED_MESSAGE, view: await proxyViewForPopup().catch(() => undefined) })
+			.catch(() => {});
+	}
+}
+
+// Reads the server's word and follows it. The read is outside the serialized
+// operations, so a slow one holds up no connect. While the proxy is off for a
+// refusal, or a purchase is waited for, the next read is set whatever came of
+// this one. `onRead` hears whether the word came back, before it is followed.
+async function refreshHostedProxies(onRead?: (read: boolean) => void): Promise<void> {
+	try {
+		const jwt = await networkToken();
+		const read = jwt ? (await readHostedProxies(jwt)) !== null : false;
+		onRead?.(read);
+		if (read) {
+			await serialize(() => followHostedProxiesInternal());
+		}
+	} finally {
+		await scheduleHostedProxiesRead();
+	}
+}
+
+// The network's token was renewed, which is how ur.io says that a payment went
+// through (RENEW_SESSION, REFRESH_JWT): a network that was told something about
+// its hosted proxies is asked about again. No read for any other.
+async function hostedProxiesAfterRenewal(): Promise<void> {
+	const networkId = await signedInNetworkId();
+	if ((await keptHostedProxies(networkId)) || (await hostedProxiesEnded())) {
+		await refreshHostedProxies();
+	}
+}
+
+function followRenewal(): void {
+	hostedProxiesAfterRenewal().catch((err) => {
+		console.error("Failed to read the hosted proxies after a renewal:", err);
+	});
+}
+
+// At service worker start: an alarm the browser dropped as it restarted, while
+// the proxy is off for a refusal or a purchase is waited for, and the badge.
+async function ensureHostedProxiesRead(): Promise<void> {
+	if (!(await chrome.alarms.get(HOSTED_PROXIES_ALARM))) {
+		await scheduleHostedProxiesRead();
+	}
+	await tellHostedProxiesEnded();
+}
+
+// ---- the Pro step's purchase (utils/pro-step.ts) -----------------------------
+
+// The reads of the price that were started. Only the newest one is kept: an
+// older one can end after it, and know nothing of an offer issued meanwhile.
+let priceReads = 0;
+
+// What a year of Pro costs the network now, kept for the popup to show.
+async function readProPrice(jwt: string, networkId: string | null): Promise<void> {
+	const turn = ++priceReads;
+	// a price that does not come back is not said: an older one can be wrong
+	const offer = await proOffer(jwt, Date.now()).catch(() => null);
+	if (turn !== priceReads) return;
+	// read again: an answer that came meanwhile stands
+	const kept = await keptHostedProxies(networkId);
+	if (kept) {
+		await keepHostedProxies(networkId, { prompt: kept.prompt, endTime: kept.endTime }, offer);
+	}
+}
+
+// the welcome offer that is being asked for: a second popup shares it
+let offering: Promise<void> | null = null;
+
+/**
+ * The Pro step is in the user's view with something to sell: the network is
+ * issued its welcome offer (utils/pro-step.ts), if it never had one, and the
+ * price is read again. Once for each network, and nothing while a purchase is
+ * waited for. An offer that is refused, or an answer that does not come, is the
+ * regular price, and never in the way of the step. Never rejects.
+ */
+export function proStepShownForPopup(): Promise<void> {
+	if (!offering) {
+		offering = offerWelcome()
+			.catch((err) => {
+				console.error("Failed to ask for the welcome offer:", err);
+			})
+			.finally(() => {
+				offering = null;
+			});
+	}
+	return offering;
+}
+
+async function offerWelcome(): Promise<void> {
+	const jwt = await networkToken();
+	const networkId = await signedInNetworkId();
+	const now = Date.now();
+	if (!jwt || !networkId || !(await keptHostedProxies(networkId))) return;
+	if ((await keptProPurchase(networkId, now)) || !(await asksForWelcomeOffer(networkId, now))) return;
+	// a price that is being read is from before the offer
+	priceReads++;
+	const answer = await issueWelcomeOffer(jwt, PRO_STEP_OFFER_SURFACE).catch(() => null);
+	// not for a network the extension has left meanwhile
+	if (answer && await signedInNetworkId() === networkId) {
+		await noteWelcomeOfferAsked(networkId, answer.state === WELCOME_OFFER_REFUSED, now);
+	}
+	await readProPrice(jwt, networkId);
+}
+
+// how long a click on the step's button waits for the offer that is being
+// issued: ur.io reads the price once as it loads, and then shows the one the
+// step was about to show
+const OFFER_BEFORE_TAB_MS = 2_000;
+
+/** The Pro step's button: opens ur.io to pay, or brings back its tab. False when no tab shows it. */
+export async function openProForPopup(resume: boolean): Promise<boolean> {
+	if (offering) {
+		await Promise.race([offering, new Promise((resolve) => setTimeout(resolve, OFFER_BEFORE_TAB_MS))]);
+	}
+	const networkId = await signedInNetworkId();
+	if (!networkId || !(await openProTab(networkId, resume, Date.now()))) {
+		return false;
+	}
+	await scheduleHostedProxiesRead();
+	return true;
+}
+
+type ProSignInAnswer =
+	// ur.io is signed in to the extension's network already: no code is made
+	| { status: "same_account"; networkId: string; networkName: string }
+	// a one-use sign-in code for the extension's network
+	| { status: "code"; authCode: string; networkId: string; networkName: string }
+	| { status: "signed_out" }
+	// no code for this page: it uses ur.io's own sign-in
+	| { status: "unavailable" };
+
+// The page in the tab the Pro step opened asks to be signed in to the
+// extension's account. Only that tab is told anything, and it gets one code: a
+// page the user opened, or that a link opened, is no reason to hand out a
+// sign-in. A code that could not be made costs the user a sign-in on ur.io,
+// never the purchase.
+async function proSignIn(haveNetworkId: unknown, tabId: number | undefined): Promise<ProSignInAnswer> {
+	const jwt = await networkToken();
+	const user = await getUser();
+	if (!jwt || !user?.networkId) {
+		return { status: "signed_out" };
+	}
+	const { networkId } = user;
+	const networkName = user.networkName ?? "";
+	const now = Date.now();
+	if (!(await isProTabOf(tabId, networkId, now))) {
+		return { status: "unavailable" };
+	}
+	if (haveNetworkId === networkId) {
+		return { status: "same_account", networkId, networkName };
+	}
+	if (!(await takeProTabSignIn(tabId, networkId, now))) {
+		return { status: "unavailable" };
+	}
+	const creation = await createSignInCode(extensionApiClient(), { token: jwt }).catch(() => null);
+	// the extension signed out, or in to another account, while it was made
+	if (creation?.kind !== "created" || await signedInNetworkId() !== networkId) {
+		return { status: "unavailable" };
+	}
+	return { status: "code", authCode: creation.authCode, networkId, networkName };
+}
+
+// ur.io says what becomes of a purchase of Pro. A hint, from any ur.io page:
+// "confirming" and "ended" change what the popup says while the plan is unread,
+// and every word has the plan read. Another network's purchase is not this
+// extension's.
+async function followProPurchase(paidNetworkId: unknown, state: unknown): Promise<void> {
+	const networkId = await signedInNetworkId();
+	if (!networkId || paidNetworkId !== networkId) return;
+	// a network that was told nothing waits for nothing
+	if (!(await keptHostedProxies(networkId)) && !(await hostedProxiesEnded())) return;
+	if (state === "confirming") {
+		await reportProPurchase(networkId, networkId, Date.now());
+	} else if (state === "ended") {
+		await forgetProPurchase();
+	} else if (state !== "on") {
+		return;
+	}
+	await refreshHostedProxies();
+}
+
+/**
+ * The health check found that the server refuses the install's proxy
+ * (utils/proxy-health.ts "pro_required"): it comes off, and the user is told.
+ * Nothing when a connect, a disconnect or a new answer came meanwhile.
+ */
+export function endRefusedProxy(): Promise<void> {
+	return serialize(() => followHostedProxiesInternal());
+}
+
+/**
+ * The browser started (chrome.runtime.onStartup) with a saved connection: when
+ * the server's last word, or its end time, puts the proxy in question, it is
+ * asked now rather than after the first failed check.
+ */
+export async function hostedProxiesAtBrowserStart(): Promise<void> {
+	const kept = await keptHostedProxies(await signedInNetworkId());
+	if (hostedProxiesInQuestion(kept, Date.now()) && (await proxyManager.getActualProxyState()).enabled) {
+		await refreshHostedProxies();
+	}
+}
+
+/**
+ * The popup opened, or came back into view: reads the server's word, which the
+ * popup shows from storage (utils/use-hosted-proxies.ts), and what a year of Pro
+ * costs while there is a Pro step to say it in. `onRead` hears as soon as it is
+ * known whether the word came back; the rest goes on. A network whose own token
+ * says Pro, and that was never told anything, is not asked about.
+ */
+export async function hostedProxiesForPopup(onRead: (read: boolean) => void = () => {}): Promise<void> {
+	const jwt = await networkToken();
+	const networkId = await signedInNetworkId();
+	if (!jwt) {
+		// signed in with no token at hand: not read
+		onRead(networkId === null);
+		return;
+	}
+	if (
+		parseJwtClaims(jwt)?.pro === true &&
+		!(await keptHostedProxies(networkId)) &&
+		!(await hostedProxiesEnded())
+	) {
+		onRead(true);
+		return;
+	}
+	await refreshHostedProxies(onRead);
+	if (await keptHostedProxies(networkId)) {
+		await readProPrice(jwt, networkId);
+	}
+}
+
 // Takes the proxy off. The install's client stays saved for the next connect.
 async function disconnectInternal(
 	reason: string = "disconnect",
@@ -718,6 +1131,8 @@ async function disconnectInternal(
 		// keep tearing down
 	}
 	await clearProxyHealth();
+	// the user's Disconnect ends a proxy that was to come back by itself
+	await clearHostedProxiesEnded();
 	await releaseLegacyPool(jwt, (await loadBridgeSession())?.clientId ?? null);
 	// no connection, no provider: the geolocation override stops reporting a
 	// location that nothing is exiting through any more (the toggle itself is
@@ -744,6 +1159,7 @@ async function endInternal(reason: string, jwtOverride?: string | null): Promise
 	await clearBridgeSession();
 	await chromeStorageAdapter.removeItem(STORAGE_KEY_CLIENT_ID);
 	await clearFailedClient();
+	await forgetHostedProxies();
 
 	const session = await disconnectInternal(reason, jwt);
 	await releaseBridgeClients([], [], jwt);
@@ -798,6 +1214,10 @@ async function setupInternal(
 	await storeSignIn(jwt, { own, networkName });
 	if ((await endEarlierSessions(jwt)) === "ended" && sameAccount) {
 		await replaceEndedClient(jwt);
+	}
+	if (sameAccount) {
+		// what the server says of its hosted proxies could not be read meanwhile
+		followRenewal();
 	}
 
 	const user = await getUser();
@@ -1009,7 +1429,9 @@ function renewFromAlarm(): Promise<void> {
 	return serialize(async () => {
 		const jwt = await networkToken();
 		try {
-			await renewInternal();
+			if ((await renewInternal()) === "renewed") {
+				followRenewal();
+			}
 		} catch {
 			if (jwt && (await networkToken()) === jwt) {
 				await chrome.alarms.create(OWN_SESSION_RENEW_ALARM, {
@@ -1203,7 +1625,9 @@ async function replaceEndedClient(jwt: string): Promise<void> {
 // applied, and it is removed (provisionClient, without giving the client back
 // at the plan's cap: the browser stays on the client it has, and the next
 // connect replaces it). Not connected, it is given back now, and the next
-// connect makes one anew.
+// connect makes one anew, unless the server refuses the network a hosted proxy
+// (utils/hosted-proxies.ts): none could be made then, so the client stays for
+// the connect after an upgrade to replace.
 async function replaceClient(ownJwt: string): Promise<void> {
 	const record = await loadBridgeSession();
 	const storedClientId = await chromeStorageAdapter.getItem(STORAGE_KEY_CLIENT_ID);
@@ -1216,6 +1640,9 @@ async function replaceClient(ownJwt: string): Promise<void> {
 		} catch {
 			// the browser stays on the client it has, for the next connect to replace
 		}
+		return;
+	}
+	if (isProRequired((await readHostedProxies(ownJwt)) ?? (await keptHostedProxies(jwtNetworkId(ownJwt))))) {
 		return;
 	}
 	await addPendingReleaseClients(
@@ -1249,6 +1676,8 @@ function pageLocation(locationId: string | null): ConnectLocation | undefined {
 async function handleVerb(
 	verb: string,
 	payload: Record<string, unknown> | undefined,
+	// the tab of the page that asks
+	tabId?: number,
 ): Promise<unknown> {
 	switch (verb) {
 		case "PING": {
@@ -1303,7 +1732,11 @@ async function handleVerb(
 		case "RENEW_SESSION": {
 			// serialized so a renewal cannot interleave with a SETUP/DISCONNECT
 			// that is swapping the stored identity underneath it
-			return { status: await serialize(() => renewInternal()) };
+			const status = await serialize(() => renewInternal());
+			if (status === "renewed") {
+				followRenewal();
+			}
+			return { status };
 		}
 		case "REFRESH_JWT": {
 			const jwt = payload?.byJwt;
@@ -1311,7 +1744,21 @@ async function handleVerb(
 				throw new Error("Missing byJwt");
 			}
 			// serialized like RENEW_SESSION
-			return await serialize(() => refreshJwtInternal(jwt));
+			const answer = await serialize(() => refreshJwtInternal(jwt));
+			if (answer.status === "refreshed") {
+				followRenewal();
+			}
+			return answer;
+		}
+		case "PRO_SIGN_IN": {
+			return await proSignIn(payload?.haveNetworkId, tabId);
+		}
+		case "PRO_PURCHASE": {
+			// answered at once: the page never waits for what comes of it
+			followProPurchase(payload?.networkId, payload?.state).catch((err) => {
+				console.error("Failed to follow a purchase of Pro:", err);
+			});
+			return { status: "ok" };
 		}
 		case "CONNECT": {
 			const locationId = typeof payload?.locationId === "string" ? payload.locationId : null;
@@ -1522,7 +1969,9 @@ export async function proxyViewForPopup(): Promise<ProxyView> {
 // by the install's one client at the popup's last pick, and every pool client
 // is released. A failed connect leaves the pool as it is, for the next start.
 // Only this extension's own PAC script is its pool: another extension's
-// (getActualProxyState reports none) is never connected over.
+// (getActualProxyState reports none) is never connected over. A pool the server
+// refuses because the network needs Pro is taken off like any proxy
+// (refuseForPro) and stays the network's: nothing could be made in its place.
 export async function migrateLegacyMultiIp(): Promise<void> {
 	const legacyClientIds = await storedMultiClientIds();
 	const stored = await chrome.storage.local.get(["proxy_enabled", MULTI_IP_SLOTS_KEY]);
@@ -1535,6 +1984,9 @@ export async function migrateLegacyMultiIp(): Promise<void> {
 	await serialize(async () => {
 		if (poolConnected) {
 			await connectInternal(await storedConnectLocation());
+			return;
+		}
+		if (isProRequired(await keptHostedProxies(await signedInNetworkId()))) {
 			return;
 		}
 		await releaseLegacyPool(await networkToken(), (await loadBridgeSession())?.clientId ?? null);
@@ -1574,7 +2026,7 @@ export function initBridge(): void {
 			// every verb, SETUP's account change and CONNECT included, is checked
 			// against the sender again
 			if (!isAllowedSender(port.sender, DEV_BUILD)) return;
-			handleVerb(msg.verb, msg.payload as Record<string, unknown> | undefined)
+			handleVerb(msg.verb, msg.payload as Record<string, unknown> | undefined, port.sender?.tab?.id)
 				.then((data) => {
 					try {
 						port.postMessage({ dir: "res", id: msg.id, ok: true, data });
@@ -1609,10 +2061,21 @@ export function initBridge(): void {
 		if (alarm.name === OWN_SIGN_IN_MIGRATION_ALARM) {
 			migrateToOwnSignIn().catch(() => {});
 		}
+		if (alarm.name === HOSTED_PROXIES_ALARM) {
+			refreshHostedProxies().catch(() => {});
+		}
+	});
+
+	// the tab the Pro step opened is gone: no other tab gets its sign-in code.
+	// chrome.tabs events need no permission
+	chrome.tabs?.onRemoved?.addListener((tabId) => {
+		proTabClosed(tabId).catch(() => {});
 	});
 
 	// the worker starts: its own sign-in keeps a renewal alarm
 	ensureOwnSessionRenewal().catch(() => {});
+	// and a proxy that came off for Pro is still said, with its next read set
+	ensureHostedProxiesRead().catch(() => {});
 
 	// USER_CHANGED for every identity change, whichever surface caused it
 	// (popup login, bridge SETUP, a renewal), and the renewal alarm

@@ -13,6 +13,7 @@ import {
 	getProUrlFrom,
 } from "../src/utils/get-pro-link";
 import { GET_PRO_URL } from "../src/utils/out-of-balance";
+import { PRO_STEP_URL } from "../src/utils/pro-step";
 
 describe("Get Pro's entry-point marker", () => {
 	it("the out-of-data alert and the low-data banner: out_of_data", () => {
@@ -27,8 +28,20 @@ describe("Get Pro's entry-point marker", () => {
 		expect(GET_PRO_CLIENT_LIMIT_URL).toBe("https://ur.io/app/offer?entry=feature_gate");
 	});
 
+	it("the Pro step: feature_gate, a feature that is part of Pro, and that the extension waits for it", () => {
+		// written out where the background can use it without the whole sdk
+		expect(PRO_STEP_URL).toBe(`${getProUrlFrom("feature_gate")}&from=extension`);
+		// no account and no sign-in code: web servers log addresses
+		expect([...new URL(PRO_STEP_URL).searchParams.keys()]).toEqual([GET_PRO_ENTRY_PARAM, "from"]);
+		expect(new URL(PRO_STEP_URL).hash).toBe("");
+	});
+
 	it("only a value of the sdk's entry points, and only the marker", () => {
-		for (const url of [GET_PRO_OUT_OF_DATA_URL, GET_PRO_RENEW_URL, GET_PRO_CLIENT_LIMIT_URL]) {
+		for (const url of [
+			GET_PRO_OUT_OF_DATA_URL,
+			GET_PRO_RENEW_URL,
+			GET_PRO_CLIENT_LIMIT_URL,
+		]) {
 			const parsed = new URL(url);
 			expect(`${parsed.origin}${parsed.pathname}`).toBe(GET_PRO_URL);
 			expect([...parsed.searchParams.keys()]).toEqual([GET_PRO_ENTRY_PARAM]);

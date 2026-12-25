@@ -62,7 +62,7 @@ describe("the content script's PING", () => {
 			dir: "res",
 			id: "p-1",
 			ok: true,
-			data: { version: "1.2.3", setupAuthCode: true, renewSession: true },
+			data: { version: "1.2.3", setupAuthCode: true, renewSession: true, proSignIn: true, proPurchase: true },
 		});
 		// the bridge port opened at load, and the PING did not use it
 		expect(connects).toBe(1);

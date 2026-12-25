@@ -165,9 +165,9 @@ describe("a sign-in an older version stored", () => {
 
 		// the update and the browser's start each wake the background for it
 		for (const listeners of [mock.onInstalledListeners, mock.onStartupListeners]) {
-			expect(listeners).toHaveLength(1);
+			expect(listeners).not.toEqual([]);
 			mock.seedStorage({ by_jwt: TOKEN_A });
-			listeners[0]();
+			for (const listener of listeners) listener();
 			await settle();
 			expectNoneStored(mock, TOKEN_A);
 		}

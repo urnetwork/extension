@@ -34,9 +34,14 @@ export const BRIDGE_PORT_NAME = "urnetwork-app-bridge";
 //                   for a sign-in of its own (owner decision 2026-11-18)
 //   renewSession  — RENEW_SESSION renews the extension's own sign-in, and
 //                   REFRESH_JWT no longer adopts the page's token
+//   proSignIn     — PRO_SIGN_IN signs the tab the Pro step opened in to the
+//                   extension's account (utils/pro-step.ts)
+//   proPurchase   — PRO_PURCHASE takes the page's word on a purchase of Pro
 export const BRIDGE_CAPABILITIES = Object.freeze({
 	setupAuthCode: true,
 	renewSession: true,
+	proSignIn: true,
+	proPurchase: true,
 });
 
 // Dedicated high-volume channel for opaque SDK device-rpc frames. Keeping it

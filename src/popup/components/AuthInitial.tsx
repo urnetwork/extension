@@ -3,6 +3,7 @@ import { UrBackButton, UrButton, UrInput, UrText } from "@urnetwork/elements/rea
 import { getMessage } from "@/utils/i18n";
 import { codeSignInFailure, codeSignInFailureText } from "@/utils/code-sign-in";
 import { useCodeSignIn } from "@/utils/use-code-sign-in";
+import SignInButton from "./SignInButton";
 
 // The popup signed out, or signing in again (`onBack` goes back). A code,
 // typed or from SSO, signs the extension in with a session of its own
@@ -92,23 +93,16 @@ const AuthInitial: React.FC<{ onBack?: () => void }> = ({ onBack }) => {
 				<h1 className="text-lg font-semibold mb-1">
 					{getMessage("stay_completely_private_and_anonymous")}
 				</h1>
-				<p className="text-sm opacity-50 mb-6">with URnetwork</p>
+				<p className="text-sm opacity-50 mb-6">{getMessage("with_urnetwork")}</p>
 
-				{/* SSO Login button */}
-				<UrButton
-					onClick={handleSsoLogin}
-					loading={ssoLoading}
-					disabled={ssoLoading}
-					fullWidth
-					className="mb-4"
-				>
-					Login with SSO
-				</UrButton>
+				<div className="mb-4">
+					<SignInButton onClick={handleSsoLogin} busy={ssoLoading} />
+				</div>
 
 				{/* Divider */}
 				<div className="flex items-center gap-3 mb-4">
 					<div className="flex-1 h-px opacity-15" style={{ background: "white" }} />
-					<span className="text-xs opacity-40">or</span>
+					<span className="text-xs opacity-40">{getMessage("or")}</span>
 					<div className="flex-1 h-px opacity-15" style={{ background: "white" }} />
 				</div>
 

@@ -8,7 +8,10 @@
 //   out_of_data (the apps' out-of-data notice and low-data banner, parity P1);
 // - Pro ending's Renew that buys a new year: get_pro (the apps' Renew);
 // - the device-limit notice's Get Pro: feature_gate (the apps' client limit
-//   notice opens the upgrade at feature_gate, for the client_limit feature).
+//   notice opens the upgrade at feature_gate, for the client_limit feature);
+// - the Pro step's button (hosted proxies are part of Pro): feature_gate too.
+//   Its address is utils/pro-step.ts PRO_STEP_URL, for the background, which
+//   opens it and does not load the whole sdk as this file does.
 // GET_PRO_URL itself stays unmarked.
 import {
 	PAYWALL_ENTRY_POINTS,

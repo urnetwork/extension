@@ -24,6 +24,11 @@
 // taken off, and the popup shows that the browser waits for a provider. Only
 // the user's Disconnect takes the proxy off.
 //
+// One proxy the extension does take off: the server refuses it because hosted
+// proxies are part of Pro (utils/hosted-proxies.ts). The popup is then
+// disconnected, with no error, and its Pro screen says the rest
+// (popup/components/HostedProxiesNotice.tsx), from what is kept in storage.
+//
 // Not safe for concurrent use: the popup drives one instance at a time.
 import { getMessage } from "./i18n";
 import { SIGN_IN_REQUIRED } from "./own-sign-in";
@@ -43,6 +48,7 @@ import {
 	type ProxyControlRefusal,
 	type ProxyView,
 } from "./proxy-control";
+import { HOSTED_PROXIES_REFUSAL, PROXY_RESUMED_MESSAGE } from "./hosted-proxies";
 import type { ConnectLocation } from "./sdk-types";
 
 // - loading: the popup opened and the background has not said yet;
@@ -110,8 +116,9 @@ export interface ConnectionManagerCallbacks {
 
 // what a connect came to: connected; failed with the install's previous proxy
 // still set (kept); failed with none; refused because the extension cannot
-// set the proxy (blocked); or not run (another request was in progress)
-export type ConnectResult = "connected" | "kept" | "failed" | "blocked" | "skipped";
+// set the proxy (blocked), or because hosted proxies are part of Pro
+// (pro_required); or not run (another request was in progress)
+export type ConnectResult = "connected" | "kept" | "failed" | "blocked" | "pro_required" | "skipped";
 
 // Sends one message to the background and resolves its answer.
 export type BackgroundSendFn = (message: Record<string, unknown>) => Promise<unknown>;
@@ -201,13 +208,18 @@ export class ConnectionManager {
 					await this.showCheckEnd(answer.health, parseView(answer.view) ?? OWN_VIEW);
 				}
 				this.callbacks.onProxyChange(null);
-				return "connected";
+				return answer.health === "pro_required" ? "pro_required" : "connected";
 			}
 			const view = parseView(answer?.view);
 			const refusal = refusalOfCode(answer?.code) ?? (view && isControlRefusal(view.control) ? view.control : null);
 			if (refusal) {
 				this.showBlocked(refusal, view?.intent ?? false);
 				return "blocked";
+			}
+			// no error: the Pro screen says it
+			if (answer?.code === HOSTED_PROXIES_REFUSAL.code) {
+				this.showView(view, null);
+				return "pro_required";
 			}
 			// the server's own reason when it refused (a plan limit, a rate limit);
 			// the background's own failures read as the popup's translated one
@@ -420,12 +432,13 @@ export class ConnectionManager {
 	}
 
 	// what the background tells an open popup: the health check's reports
-	// (utils/proxy-health.ts), and who holds the proxy setting when that changes
-	// (background/index.ts PROXY_CONTROL)
+	// (utils/proxy-health.ts), who holds the proxy setting when that changes
+	// (background/index.ts PROXY_CONTROL), and that it connected again by itself
+	// (bridge/background.ts followHostedProxiesInternal)
 	private backgroundMessage(message: unknown): void {
 		if (this.destroyed) return;
 		const { type } = (message ?? {}) as { type?: unknown };
-		if (type !== "PROXY_HEALTH" && type !== "PROXY_CONTROL") return;
+		if (type !== "PROXY_HEALTH" && type !== "PROXY_CONTROL" && type !== PROXY_RESUMED_MESSAGE) return;
 		if (this.reportsDuringReattach) {
 			this.reportsDuringReattach.push(message);
 			return;
@@ -434,6 +447,11 @@ export class ConnectionManager {
 		if (this.operationLock) return;
 		if (type === "PROXY_CONTROL") {
 			this.controlChanged(parseView((message as { view?: unknown }).view));
+			return;
+		}
+		if (type === PROXY_RESUMED_MESSAGE) {
+			this.showView(parseView((message as { view?: unknown }).view) ?? OWN_VIEW, null);
+			this.callbacks.onError(null);
 			return;
 		}
 		const { outcome, plan, prompt } = message as { outcome?: unknown; plan?: unknown; prompt?: unknown };
@@ -449,6 +467,10 @@ export class ConnectionManager {
 			this.callbacks.onError(null);
 		} else if (outcome === "client_limit") {
 			this.showClientLimit(prompt ?? "remove_client");
+			this.callbacks.onError(null);
+		} else if (outcome === "pro_required") {
+			// the proxy came off (bridge/background.ts endRefusedInternal)
+			this.show("idle");
 			this.callbacks.onError(null);
 		} else if (
 			outcome === "healthy" &&

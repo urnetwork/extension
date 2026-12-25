@@ -7,7 +7,7 @@ import { beforeEach, expect, it, vi } from "vitest";
 import { createElement } from "react";
 import { renderToString } from "react-dom/server";
 import { MemoryRouter } from "react-router-dom";
-import { installChromeMock, type ChromeMock } from "./chrome-mock";
+import { installChromeMock, message, type ChromeMock } from "./chrome-mock";
 import type { SignIn } from "../src/utils/use-sign-in";
 import { makeJwt, NETWORK_ID } from "./bridge/harness";
 import { readSignIn } from "../src/utils/network-credential";
@@ -29,7 +29,7 @@ function render(now: SignIn, path = "/"): string {
 	return renderToString(createElement(MemoryRouter, { initialEntries: [path] }, createElement(AppRoutes)));
 }
 
-const SIGN_IN = "Login with SSO";
+const SIGN_IN = message("stay_completely_private_and_anonymous");
 const CONNECT = "the connect screen";
 
 it("shows neither screen until the sign-in is read", () => {

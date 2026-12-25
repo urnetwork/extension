@@ -411,8 +411,10 @@ export function installChromeMock(): ChromeMock {
 		},
 		// SSO (utils/sso.ts): a test replaces launchWebAuthFlow to answer with
 		// the redirect URL; by default the flow is dismissed (no URL). There is
-		// no tabs namespace: the manifest does not request "tabs", and nothing
-		// in the extension uses it.
+		// no tabs namespace: the manifest does not request "tabs". What is used,
+		// chrome.tabs.create, update and onRemoved, needs no permission, and the
+		// code does without (utils/hosted-proxies.ts, utils/pro-step.ts); its tests
+		// add it.
 		identity: {
 			getRedirectURL: (path?: string) => `https://test-extension-id.chromiumapp.org/${path ?? ""}`,
 			launchWebAuthFlow: (_options: unknown, callback?: (responseUrl?: string) => void) => {

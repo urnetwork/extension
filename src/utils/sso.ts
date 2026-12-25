@@ -3,7 +3,11 @@ declare const browser: typeof chrome | undefined;
 const SSO_BASE_URL = "https://manager.bringyour.com/login-extension";
 const SSO_STATE_KEY = "sso_state";
 const SSO_STATE_TIMESTAMP_KEY = "sso_state_ts";
-const STATE_MAX_AGE_MS = 5 * 60 * 1000;
+// How long the page may take to answer. Whoever makes an account there first
+// waits for a code by mail or writes a recovery phrase down, and an answer that
+// is refused for its age says nothing in the popup. The one-use code in the
+// answer is made when the person approves, and lives for a minute.
+const STATE_MAX_AGE_MS = 60 * 60 * 1000;
 
 const EXTENSION_NAME = "URnetwork";
 const EXTENSION_VERSION = __EXTENSION_VERSION__;

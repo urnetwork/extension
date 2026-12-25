@@ -17,6 +17,19 @@ export function getMessage(
 	return key;
 }
 
+/**
+ * The text of `key` in the form its language uses with `count`: Arabic says
+ * "14 days" with another word than "100 days". scripts/build-locales.js writes
+ * a plural's forms as `<key>_<category>`, and "other" as the key itself. The
+ * rule is the one of the catalog's language, not of the browser's, which may
+ * have no catalog here.
+ */
+export function getPluralMessage(key: string, count: number): string {
+	const language = typeof chrome !== "undefined" && chrome.i18n ? getMessage("catalog_language") : "";
+	const category = new Intl.PluralRules(language || "en").select(count);
+	return (category !== "other" && language && getMessage(`${key}_${category}`)) || getMessage(key);
+}
+
 // Helper for common patterns
 export function useI18n() {
 	return { getMessage };
