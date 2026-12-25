@@ -10,6 +10,10 @@
 // stored (persistLocation) read as none, so a popup opened again showed the
 // best available provider in its place.
 //
+// And what Connect asks the background for: the location the card shows. From
+// 2026-02-09 to 2026-12-25 it asked for the best available provider whatever the
+// card showed.
+//
 // The screen's own effects run here (react-dom/server runs none): a small
 // hooks runtime stands in for react, and what the screen returns is looked at
 // as it is, with none of its children rendered. Every answer holds what was
@@ -20,6 +24,7 @@ import { installChromeMock, message, type ChromeMock } from "./chrome-mock";
 import { GET_WEBRTC_PROTECTION, WEBRTC_PROTECTION_CHANGED } from "../src/utils/privacy-settings";
 import { STORAGE_KEY_GEO_ENABLED, STORAGE_KEY_GEO_POSITION } from "../src/content/geo-protocol";
 import { NO_HOSTED_PROXIES_VIEW } from "../src/utils/hosted-proxies";
+import type { ConnectLocation } from "../src/utils/sdk-types";
 
 type Hook = "useState" | "useRef" | "useCallback" | "useEffect";
 type Slot = { value?: unknown; deps?: readonly unknown[]; cleanup?: (() => void) | void };
@@ -119,7 +124,12 @@ vi.mock("@/utils/use-connection-manager", () => ({
 		outOfBalance: null,
 		clientLimit: null,
 		blocked: null,
-		connect: async () => "connected",
+		// what a connect asks the background for is the manager's own
+		connect: async (location?: ConnectLocation) => {
+			const { ConnectionManager } = await import("../src/utils/connection-manager");
+			const callbacks = { onStatusChange: () => {}, onProxyChange: () => {}, onError: () => {} };
+			return new ConnectionManager(callbacks).connect(location);
+		},
 		disconnect: async () => {},
 		endSession: async () => {},
 		reattach: async () => {},
@@ -129,7 +139,7 @@ vi.mock("@/utils/use-connection-manager", () => ({
 const NICE = { name: "Nice", connect_location_id: { location_id: "nice" } };
 vi.mock("@/utils/use-provider-list-enhanced", () => ({
 	useProviderListEnhanced: () => ({
-		query: "nice",
+		query: "",
 		setQuery: () => {},
 		filteredLocations: { best_matches: [NICE] },
 		error: null,
@@ -177,11 +187,13 @@ function walk(node: ReactNode, elements: ReactElement[], texts: string[]): void 
 
 const position = (label: string) => ({ lat: 1, lon: 2, accuracy: 3, precision: "city", label, updatedAt: Date.now() });
 
-describe("what changes while the connect screen's first reads are out", () => {
+describe("the connect screen", () => {
 	let mock: ChromeMock;
 	let runtime: HooksRuntime;
 	let answer: () => void;
 	let held: Promise<void>;
+	// the locations the background was asked to connect at, null for best available
+	let connectedAt: unknown[];
 	// the answers asked for from now on wait for `answer`
 	function hold(): void {
 		held = new Promise<void>((resolve) => {
@@ -192,6 +204,7 @@ describe("what changes while the connect screen's first reads are out", () => {
 	beforeEach(() => {
 		mock = installChromeMock();
 		shared.status = "idle";
+		connectedAt = [];
 		hold();
 		const local = mock.chrome.storage.local as unknown as { get: (key: string) => Promise<unknown> };
 		const get = local.get;
@@ -200,8 +213,9 @@ describe("what changes while the connect screen's first reads are out", () => {
 			await held;
 			return stored;
 		};
-		const background = mock.chrome.runtime as unknown as { sendMessage: (m: { type?: string }) => Promise<unknown> };
+		const background = mock.chrome.runtime as unknown as { sendMessage: (m: { type?: string; location?: unknown }) => Promise<unknown> };
 		background.sendMessage = async (request) => {
+			if (request.type === "POPUP_CONNECT") connectedAt.push(request.location);
 			const reply = request.type === GET_WEBRTC_PROTECTION ? { protection: "protected" } : undefined;
 			await held;
 			return reply;
@@ -251,6 +265,54 @@ describe("what changes while the connect screen's first reads are out", () => {
 		mock.seedStorage({
 			selected_connect_location: JSON.stringify({ name: "Lyon", connect_location_id: { location_id: "lyon" } }),
 		});
+
+	const pressConnect = async () => {
+		const button = shown().elements.find((element) => {
+			const texts: string[] = [];
+			walk(element, [], texts);
+			return "onClick" in (element.props as object) && texts.join("") === message("connect");
+		});
+		(button?.props as { onClick: () => void }).onClick();
+		await settle();
+	};
+	const pickBestAvailable = async () => {
+		(find({ name: message("best_available_provider") })?.onClick as () => void)();
+		await settle();
+	};
+
+	it("Connect goes to the location the popup shows", async () => {
+		const paris = { name: "Paris", connect_location_id: { location_id: "paris" } };
+		mock.seedStorage({ selected_connect_location: paris });
+		await open();
+		await answered();
+		expect(location()).toBe("Paris");
+		await pressConnect();
+		expect(connectedAt).toEqual([paris]);
+	});
+
+	it("Connect goes to the best available provider once that was picked", async () => {
+		storeLyon();
+		await open();
+		await answered();
+		await pickBestAvailable();
+		expect(location()).toBe(undefined);
+		expect(connectedAt).toEqual([null]);
+		await pressConnect();
+		expect(connectedAt).toEqual([null, null]);
+	});
+
+	it("says that another location can be picked while none answers at the chosen one", async () => {
+		shared.status = "waiting";
+		storeLyon();
+		await open();
+		await answered();
+		expect(says(message("extension_waiting_for_provider_held"))).toBe(true);
+		expect(says(message("extension_waiting_pick_location"))).toBe(true);
+		expect(connectedAt).toEqual([]);
+		await pickBestAvailable();
+		expect(connectedAt).toEqual([null]);
+		expect(says(message("extension_waiting_pick_location"))).toBe(false);
+	});
 
 	it("shows what was stored when nothing changed", async () => {
 		storeLyon();

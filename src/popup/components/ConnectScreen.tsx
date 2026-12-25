@@ -610,7 +610,12 @@ export const ConnectScreen: React.FC = () => {
 							<UrText>{getMessage("disconnect")}</UrText>
 						</UrButton>
 					) : (
-						<UrButton onClick={() => handleConnect()} loading={isConnecting} disabled={isConnecting} fullWidth>
+						<UrButton
+							onClick={() => handleConnect(selectedLocation ?? undefined)}
+							loading={isConnecting}
+							disabled={isConnecting}
+							fullWidth
+						>
 							<UrText>{getMessage("connect")}</UrText>
 						</UrButton>
 					)}
@@ -622,6 +627,13 @@ export const ConnectScreen: React.FC = () => {
 							style={{ color: "var(--ur-color-yellow-light)" }}
 						>
 							{getMessage("extension_waiting_for_provider_held")}
+						</p>
+					)}
+
+					{/* the popup never leaves the chosen location by itself */}
+					{isWaiting && selectedLocation && (
+						<p className="mt-1 text-xs opacity-70" data-testid="waiting-pick-location">
+							{getMessage("extension_waiting_pick_location")}
 						</p>
 					)}
 
