@@ -3,6 +3,10 @@
     "message": "Ili kupata nambari yako ya uthibitishaji, tengeneza akaunti na uingie kwenye {link}ur.io{/link}. Nenda kwa Akaunti -> Mipangilio -> Tengeneza/Nakili nambari ya uthibitishaji -> Bandika -> Umefanikiwa!",
     "description": "Instructions for accessing the authentication code.\nUse the {link}...{/link} markers to wrap the \"ur.io\" portion, which should be rendered as a clickable link.\nExample usage:\n  - Web: Replace {link} with <a href=\"https://ur.io\" target=\"_blank\"> and {/link} with </a>\n  - SwiftUI: Use AttributedString parsing to detect {link}...{/link} and apply .link attribute to the range\n  - Jetpack Compose: Use AnnotatedString with an annotation for the {link}...{/link} range, and handle clicks accordingly\n"
   },
+  "api_error_sign_in_again": {
+    "message": "Ingia tena, kisha ujaribu mara nyingine.",
+    "description": "Any screen, after a call the sdk classifies as not_sent (ApiErrorKindFor), or when the app holds no network credential to send it with: nothing ran, and every retry fails the same way until the person signs in again."
+  },
   "auth_code_input_invalid": {
     "message": "Nambari ya uthibitishaji si sahihi au imeisha muda. Tafadhali ingia kwenye ur.io ili kupata nambari halali.",
     "description": "Invalid auth code input error message"
@@ -186,6 +190,10 @@
   "extension_waiting_for_provider_held": {
     "message": "Kurasa hazitapakia katika kivinjari hiki hadi mtoa huduma ajibu au utenganishe.",
     "description": "Browser extension popup, under the Disconnect button while the status line reads Finding providers… (conn_finding_providers): the browser is connected, the extension's proxy is set, and no provider answers through it. The extension keeps the proxy set, so pages fail rather than load without URnetwork, until a provider answers or the user presses Disconnect. Worded like extension_out_of_data_held."
+  },
+  "extension_waiting_sign_in": {
+    "message": "Huenda data yako imeisha. Ingia tena ili kuangalia.",
+    "description": "Browser extension popup, under extension_waiting_for_provider_held while the status line reads Finding providers…, with a Sign in button (sign_in): the extension is signed in, but the browser restarted since, so it holds no token to read the account with and cannot tell whether the data ran out. Under it, out_of_data_buy_data_disconnect_note says that the button disconnects."
   },
   "extension_webrtc_not_limited": {
     "message": "URnetwork haiwezi kuweka kikomo kwa WebRTC kwenye kivinjari hiki, kwa hivyo tovuti bado zinaweza kuona anwani yako halisi ya IP kupitia WebRTC.",
@@ -414,6 +422,10 @@
   "settings_data_plan_alerts_description": {
     "message": "Nijulishe data ya bure ya leo inapokaribia kwisha, au mwaka wa Pro unapokaribia kuisha.",
     "description": "Under the Data and plan alerts switch (settings_data_plan_alerts) in Settings: what the notifications are. The switch controls only the notifications; the banners show either way. Keep Pro as is."
+  },
+  "sign_in": {
+    "message": "Ingia",
+    "description": "Used in Authenticate/LoginInitial/LoginInitialView.swift."
   },
   "sign_out": {
     "message": "Toka",

@@ -3,6 +3,10 @@
     "message": "Για να αποκτήσετε πρόσβαση στον κωδικό ταυτοποίησης, δημιουργήστε λογαριασμό και συνδεθείτε στο {link}ur.io{/link}. Μεταβείτε σε Λογαριασμός -> Ρυθμίσεις -> Δημιουργία/Αντιγραφή κωδικού ταυτοποίησης -> Επικόλληση -> Έτοιμοι!",
     "description": "Instructions for accessing the authentication code.\nUse the {link}...{/link} markers to wrap the \"ur.io\" portion, which should be rendered as a clickable link.\nExample usage:\n  - Web: Replace {link} with <a href=\"https://ur.io\" target=\"_blank\"> and {/link} with </a>\n  - SwiftUI: Use AttributedString parsing to detect {link}...{/link} and apply .link attribute to the range\n  - Jetpack Compose: Use AnnotatedString with an annotation for the {link}...{/link} range, and handle clicks accordingly\n"
   },
+  "api_error_sign_in_again": {
+    "message": "Συνδεθείτε ξανά και μετά δοκιμάστε άλλη μία φορά.",
+    "description": "Any screen, after a call the sdk classifies as not_sent (ApiErrorKindFor), or when the app holds no network credential to send it with: nothing ran, and every retry fails the same way until the person signs in again."
+  },
   "auth_code_input_invalid": {
     "message": "Ο κωδικός ταυτοποίησης δεν είναι έγκυρος ή έχει λήξει. Παρακαλούμε συνδεθείτε στο ur.io για να λάβετε έναν έγκυρο κωδικό.",
     "description": "Invalid auth code input error message"
@@ -186,6 +190,10 @@
   "extension_waiting_for_provider_held": {
     "message": "Οι σελίδες δεν θα φορτώνουν σε αυτό το πρόγραμμα περιήγησης μέχρι να αποκριθεί ένας πάροχος ή να αποσυνδεθείτε.",
     "description": "Browser extension popup, under the Disconnect button while the status line reads Finding providers… (conn_finding_providers): the browser is connected, the extension's proxy is set, and no provider answers through it. The extension keeps the proxy set, so pages fail rather than load without URnetwork, until a provider answers or the user presses Disconnect. Worded like extension_out_of_data_held."
+  },
+  "extension_waiting_sign_in": {
+    "message": "Ίσως έχουν εξαντληθεί τα δεδομένα σας. Συνδεθείτε ξανά για να το ελέγξετε.",
+    "description": "Browser extension popup, under extension_waiting_for_provider_held while the status line reads Finding providers…, with a Sign in button (sign_in): the extension is signed in, but the browser restarted since, so it holds no token to read the account with and cannot tell whether the data ran out. Under it, out_of_data_buy_data_disconnect_note says that the button disconnects."
   },
   "extension_webrtc_not_limited": {
     "message": "Το URnetwork δεν μπορεί να περιορίσει το WebRTC σε αυτό το πρόγραμμα περιήγησης, οπότε οι ιστότοποι μπορούν ακόμα να βλέπουν την πραγματική σας διεύθυνση IP μέσω WebRTC.",
@@ -414,6 +422,10 @@
   "settings_data_plan_alerts_description": {
     "message": "Ειδοποίησέ με όταν τα σημερινά δωρεάν δεδομένα έχουν σχεδόν εξαντληθεί ή όταν ένας χρόνος Pro πλησιάζει στο τέλος του.",
     "description": "Under the Data and plan alerts switch (settings_data_plan_alerts) in Settings: what the notifications are. The switch controls only the notifications; the banners show either way. Keep Pro as is."
+  },
+  "sign_in": {
+    "message": "Είσοδος",
+    "description": "Used in Authenticate/LoginInitial/LoginInitialView.swift."
   },
   "sign_out": {
     "message": "Αποσύνδεση",

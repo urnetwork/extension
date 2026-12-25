@@ -3,6 +3,10 @@
     "message": "Aby uzyskać dostęp do swojego kodu uwierzytelniającego, utwórz konto i zaloguj się na {link}ur.io{/link}. Przejdź do Konto -> Ustawienia -> Utwórz/Skopiuj kod uwierzytelniający -> Wklej -> Gotowe!",
     "description": "Instructions for accessing the authentication code.\nUse the {link}...{/link} markers to wrap the \"ur.io\" portion, which should be rendered as a clickable link.\nExample usage:\n  - Web: Replace {link} with <a href=\"https://ur.io\" target=\"_blank\"> and {/link} with </a>\n  - SwiftUI: Use AttributedString parsing to detect {link}...{/link} and apply .link attribute to the range\n  - Jetpack Compose: Use AnnotatedString with an annotation for the {link}...{/link} range, and handle clicks accordingly\n"
   },
+  "api_error_sign_in_again": {
+    "message": "Zaloguj się ponownie, a potem spróbuj jeszcze raz.",
+    "description": "Any screen, after a call the sdk classifies as not_sent (ApiErrorKindFor), or when the app holds no network credential to send it with: nothing ran, and every retry fails the same way until the person signs in again."
+  },
   "auth_code_input_invalid": {
     "message": "Kod uwierzytelniający jest nieprawidłowy lub wygasł. Zaloguj się na ur.io, aby uzyskać ważny kod.",
     "description": "Invalid auth code input error message"
@@ -186,6 +190,10 @@
   "extension_waiting_for_provider_held": {
     "message": "Strony w tej przeglądarce nie będą się ładować, dopóki nie odpowie dostawca lub się nie rozłączysz.",
     "description": "Browser extension popup, under the Disconnect button while the status line reads Finding providers… (conn_finding_providers): the browser is connected, the extension's proxy is set, and no provider answers through it. The extension keeps the proxy set, so pages fail rather than load without URnetwork, until a provider answers or the user presses Disconnect. Worded like extension_out_of_data_held."
+  },
+  "extension_waiting_sign_in": {
+    "message": "Być może skończyły Ci się dane. Zaloguj się ponownie, aby to sprawdzić.",
+    "description": "Browser extension popup, under extension_waiting_for_provider_held while the status line reads Finding providers…, with a Sign in button (sign_in): the extension is signed in, but the browser restarted since, so it holds no token to read the account with and cannot tell whether the data ran out. Under it, out_of_data_buy_data_disconnect_note says that the button disconnects."
   },
   "extension_webrtc_not_limited": {
     "message": "URnetwork nie może ograniczyć WebRTC w tej przeglądarce, więc strony internetowe nadal mogą zobaczyć Twój prawdziwy adres IP przez WebRTC.",
@@ -414,6 +422,10 @@
   "settings_data_plan_alerts_description": {
     "message": "Powiadamiaj mnie, gdy dzisiejsze darmowe dane są prawie wykorzystane albo gdy rok Pro dobiega końca.",
     "description": "Under the Data and plan alerts switch (settings_data_plan_alerts) in Settings: what the notifications are. The switch controls only the notifications; the banners show either way. Keep Pro as is."
+  },
+  "sign_in": {
+    "message": "Zaloguj się",
+    "description": "Used in Authenticate/LoginInitial/LoginInitialView.swift."
   },
   "sign_out": {
     "message": "Wyloguj",

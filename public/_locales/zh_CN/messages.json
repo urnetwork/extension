@@ -3,6 +3,10 @@
     "message": "要获取您的授权码，请创建账户并登录{link}ur.io{/link}。进入账户 -> 设置 -> 创建/复制授权码 -> 粘贴 -> 完成！",
     "description": "Instructions for accessing the authentication code.\nUse the {link}...{/link} markers to wrap the \"ur.io\" portion, which should be rendered as a clickable link.\nExample usage:\n  - Web: Replace {link} with <a href=\"https://ur.io\" target=\"_blank\"> and {/link} with </a>\n  - SwiftUI: Use AttributedString parsing to detect {link}...{/link} and apply .link attribute to the range\n  - Jetpack Compose: Use AnnotatedString with an annotation for the {link}...{/link} range, and handle clicks accordingly\n"
   },
+  "api_error_sign_in_again": {
+    "message": "请重新登录，然后再试一次。",
+    "description": "Any screen, after a call the sdk classifies as not_sent (ApiErrorKindFor), or when the app holds no network credential to send it with: nothing ran, and every retry fails the same way until the person signs in again."
+  },
   "auth_code_input_invalid": {
     "message": "授权码无效或已过期。请登录 ur.io 获取有效授权码。",
     "description": "Invalid auth code input error message"
@@ -186,6 +190,10 @@
   "extension_waiting_for_provider_held": {
     "message": "在有提供商响应或您断开连接之前，此浏览器中的页面不会加载。",
     "description": "Browser extension popup, under the Disconnect button while the status line reads Finding providers… (conn_finding_providers): the browser is connected, the extension's proxy is set, and no provider answers through it. The extension keeps the proxy set, so pages fail rather than load without URnetwork, until a provider answers or the user presses Disconnect. Worded like extension_out_of_data_held."
+  },
+  "extension_waiting_sign_in": {
+    "message": "你的数据可能已用完。请重新登录以确认。",
+    "description": "Browser extension popup, under extension_waiting_for_provider_held while the status line reads Finding providers…, with a Sign in button (sign_in): the extension is signed in, but the browser restarted since, so it holds no token to read the account with and cannot tell whether the data ran out. Under it, out_of_data_buy_data_disconnect_note says that the button disconnects."
   },
   "extension_webrtc_not_limited": {
     "message": "URnetwork 无法在此浏览器中限制 WebRTC，因此网站仍可通过 WebRTC 看到您的真实 IP 地址。",
@@ -414,6 +422,10 @@
   "settings_data_plan_alerts_description": {
     "message": "在今天的免费数据即将用完，或一年的 Pro 即将结束时通知我。",
     "description": "Under the Data and plan alerts switch (settings_data_plan_alerts) in Settings: what the notifications are. The switch controls only the notifications; the banners show either way. Keep Pro as is."
+  },
+  "sign_in": {
+    "message": "登录",
+    "description": "Used in Authenticate/LoginInitial/LoginInitialView.swift."
   },
   "sign_out": {
     "message": "退出登录",

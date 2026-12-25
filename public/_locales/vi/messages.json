@@ -3,6 +3,10 @@
     "message": "Để truy cập mã xác thực, hãy tạo tài khoản và đăng nhập vào {link}ur.io{/link}. Vào Tài khoản -> Cài đặt -> Tạo/Sao chép mã xác thực -> Dán -> Xong!",
     "description": "Instructions for accessing the authentication code.\nUse the {link}...{/link} markers to wrap the \"ur.io\" portion, which should be rendered as a clickable link.\nExample usage:\n  - Web: Replace {link} with <a href=\"https://ur.io\" target=\"_blank\"> and {/link} with </a>\n  - SwiftUI: Use AttributedString parsing to detect {link}...{/link} and apply .link attribute to the range\n  - Jetpack Compose: Use AnnotatedString with an annotation for the {link}...{/link} range, and handle clicks accordingly\n"
   },
+  "api_error_sign_in_again": {
+    "message": "Hãy đăng nhập lại rồi thử thêm lần nữa.",
+    "description": "Any screen, after a call the sdk classifies as not_sent (ApiErrorKindFor), or when the app holds no network credential to send it with: nothing ran, and every retry fails the same way until the person signs in again."
+  },
   "auth_code_input_invalid": {
     "message": "Mã xác thực không hợp lệ hoặc đã hết hạn. Vui lòng đăng nhập vào ur.io để lấy mã hợp lệ.",
     "description": "Invalid auth code input error message"
@@ -186,6 +190,10 @@
   "extension_waiting_for_provider_held": {
     "message": "Các trang sẽ không tải trong trình duyệt này cho đến khi có nhà cung cấp phản hồi hoặc bạn ngắt kết nối.",
     "description": "Browser extension popup, under the Disconnect button while the status line reads Finding providers… (conn_finding_providers): the browser is connected, the extension's proxy is set, and no provider answers through it. The extension keeps the proxy set, so pages fail rather than load without URnetwork, until a provider answers or the user presses Disconnect. Worded like extension_out_of_data_held."
+  },
+  "extension_waiting_sign_in": {
+    "message": "Có thể bạn đã hết dữ liệu. Hãy đăng nhập lại để kiểm tra.",
+    "description": "Browser extension popup, under extension_waiting_for_provider_held while the status line reads Finding providers…, with a Sign in button (sign_in): the extension is signed in, but the browser restarted since, so it holds no token to read the account with and cannot tell whether the data ran out. Under it, out_of_data_buy_data_disconnect_note says that the button disconnects."
   },
   "extension_webrtc_not_limited": {
     "message": "URnetwork không thể giới hạn WebRTC trong trình duyệt này nên các trang web vẫn có thể thấy địa chỉ IP thật của bạn qua WebRTC.",
@@ -414,6 +422,10 @@
   "settings_data_plan_alerts_description": {
     "message": "Thông báo cho tôi khi dữ liệu miễn phí hôm nay sắp hết, hoặc khi một năm Pro sắp kết thúc.",
     "description": "Under the Data and plan alerts switch (settings_data_plan_alerts) in Settings: what the notifications are. The switch controls only the notifications; the banners show either way. Keep Pro as is."
+  },
+  "sign_in": {
+    "message": "Đăng nhập",
+    "description": "Used in Authenticate/LoginInitial/LoginInitialView.swift."
   },
   "sign_out": {
     "message": "Đăng xuất",
