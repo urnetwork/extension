@@ -144,6 +144,9 @@ export const ConnectScreen: React.FC = () => {
 
 	const [selectedLocation, setSelectedLocation] =
 		useState<ConnectLocation | null>(null);
+	// a location the user picked, or an app moved the device to, since the popup
+	// opened: newer than the stored one, whose reading may still be out
+	const locationChangedRef = useRef(false);
 	const [isLoggingOut, setIsLoggingOut] = useState(false);
 	// the popup's own sign that the set proxy carries nothing (utils/ip-reachability.ts)
 	const [reachability, setReachability] = useState(REACHABLE);
@@ -157,10 +160,13 @@ export const ConnectScreen: React.FC = () => {
 
 	useEffect(() => {
 		let cancelled = false;
+		// a change while the first read is out is newer than its answer
+		let enabledChanged = false;
+		let positionChanged = false;
 		Promise.all([getGeoSyncEnabled(), getGeoSyncPosition()]).then(([enabled, position]) => {
 			if (cancelled) return;
-			setGeoSync((state) => ({ ...state, value: enabled }));
-			setGeoPosition(position);
+			if (!enabledChanged) setGeoSync((state) => ({ ...state, value: enabled }));
+			if (!positionChanged) setGeoPosition(position);
 		});
 		const onStorageChanged = (
 			changes: Record<string, chrome.storage.StorageChange>,
@@ -168,10 +174,12 @@ export const ConnectScreen: React.FC = () => {
 		) => {
 			if (area !== "local") return;
 			if (changes[STORAGE_KEY_GEO_ENABLED]) {
+				enabledChanged = true;
 				const enabled = changes[STORAGE_KEY_GEO_ENABLED].newValue === true;
 				setGeoSync((state) => (state.saving ? state : { ...state, value: enabled }));
 			}
 			if (changes[STORAGE_KEY_GEO_POSITION]) {
+				positionChanged = true;
 				const next = changes[STORAGE_KEY_GEO_POSITION].newValue;
 				setGeoPosition(next && typeof next === "object" ? (next as GeoSyncPosition) : null);
 			}
@@ -276,7 +284,7 @@ export const ConnectScreen: React.FC = () => {
 					chromeStorageAdapter.getItem(STORAGE_KEY_LOCATION),
 				]);
 				if (cancelled) return;
-				if (storedLocation) {
+				if (storedLocation && !locationChangedRef.current) {
 					try {
 						setSelectedLocation(JSON.parse(storedLocation));
 					} catch {
@@ -349,6 +357,7 @@ export const ConnectScreen: React.FC = () => {
 	// stores the displayed pick (the background reads it on an older version's
 	// upgrade, bridge/background.ts storedPopupLocation)
 	const showLocation = useCallback(async (location: ConnectLocation | null) => {
+		locationChangedRef.current = true;
 		setSelectedLocation(location);
 		if (location) {
 			await chromeStorageAdapter.setItem(STORAGE_KEY_LOCATION, JSON.stringify(location));
@@ -417,6 +426,7 @@ export const ConnectScreen: React.FC = () => {
 	useEffect(() => {
 		const onMessage = (msg: { type?: string; locationId?: string | null; name?: string }) => {
 			if (msg?.type !== "LOCATION_UPDATED") return;
+			locationChangedRef.current = true;
 			setSelectedLocation(
 				msg.locationId
 					? ({

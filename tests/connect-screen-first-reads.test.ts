@@ -1,0 +1,305 @@
+// What the connect screen (popup/components/ConnectScreen.tsx) reads as the
+// popup opens, and what changes while those reads are out: the location, the
+// location sync toggle and its position, and what WebRTC is held to.
+//
+// Until 2026-12-25 the answer was shown whatever had changed since it was
+// asked for. When an app moved the device to another location while the popup
+// was opening, the popup showed it for a moment and then went back to the
+// location from before, until the next change.
+//
+// The screen's own effects run here (react-dom/server runs none): a small
+// hooks runtime stands in for react, and what the screen returns is looked at
+// as it is, with none of its children rendered. Every answer holds what was
+// true when it was asked for, and is given when the test says so.
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { isValidElement, type ReactElement, type ReactNode } from "react";
+import { installChromeMock, message, type ChromeMock } from "./chrome-mock";
+import { GET_WEBRTC_PROTECTION, WEBRTC_PROTECTION_CHANGED } from "../src/utils/privacy-settings";
+import { STORAGE_KEY_GEO_ENABLED, STORAGE_KEY_GEO_POSITION } from "../src/content/geo-protocol";
+import { NO_HOSTED_PROXIES_VIEW } from "../src/utils/hosted-proxies";
+
+type Hook = "useState" | "useRef" | "useCallback" | "useEffect";
+type Slot = { value?: unknown; deps?: readonly unknown[]; cleanup?: (() => void) | void };
+
+// One component's hooks: a render calls it, then the effects whose
+// dependencies changed.
+class HooksRuntime {
+	private slots: Slot[] = [];
+	private cursor = 0;
+	private effects: Array<() => void> = [];
+	private dirty = true;
+	private shown: ReactNode = null;
+	private readonly component: () => ReactNode;
+
+	constructor(component: () => ReactNode) {
+		this.component = component;
+	}
+
+	// the slot of the hook called now, and whether its dependencies are new
+	private next(deps?: readonly unknown[]): { slot: Slot; first: boolean; changed: boolean } {
+		const first = this.cursor === this.slots.length;
+		if (first) this.slots.push({});
+		const slot = this.slots[this.cursor++];
+		const kept = slot.deps;
+		const changed = first || !deps || !kept || deps.some((dep, i) => !Object.is(dep, kept[i]));
+		slot.deps = deps;
+		return { slot, first, changed };
+	}
+
+	useState = (initial: unknown): unknown[] => {
+		const { slot, first } = this.next();
+		if (first) slot.value = typeof initial === "function" ? (initial as () => unknown)() : initial;
+		const set = (next: unknown) => {
+			slot.value = typeof next === "function" ? (next as (value: unknown) => unknown)(slot.value) : next;
+			this.dirty = true;
+		};
+		return [slot.value, set];
+	};
+	useRef = (initial: unknown): unknown => {
+		const { slot, first } = this.next();
+		if (first) slot.value = { current: initial };
+		return slot.value;
+	};
+	useCallback = (fn: unknown, deps: readonly unknown[]): unknown => {
+		const { slot, changed } = this.next(deps);
+		if (changed) slot.value = fn;
+		return slot.value;
+	};
+	useEffect = (run: () => (() => void) | void, deps?: readonly unknown[]): void => {
+		const { slot, changed } = this.next(deps);
+		if (!changed) return;
+		this.effects.push(() => {
+			slot.cleanup?.();
+			slot.cleanup = run();
+		});
+	};
+
+	// what the component shows now
+	render(): ReactNode {
+		for (let renders = 0; this.dirty; renders++) {
+			if (100 <= renders) throw new Error("the component renders for ever");
+			this.dirty = false;
+			this.cursor = 0;
+			this.shown = this.component();
+			for (const effect of this.effects.splice(0)) effect();
+		}
+		return this.shown;
+	}
+
+	unmount(): void {
+		for (const slot of this.slots) slot.cleanup?.();
+	}
+}
+
+const shared = vi.hoisted(() => ({ runtime: null as unknown, status: "idle" }));
+
+vi.mock("react", async (importOriginal) => {
+	const hook =
+		(name: Hook) =>
+		(...args: unknown[]) =>
+			((shared.runtime as HooksRuntime)[name] as (...args: unknown[]) => unknown)(...args);
+	return {
+		...(await importOriginal<Record<string, unknown>>()),
+		useState: hook("useState"),
+		useRef: hook("useRef"),
+		useCallback: hook("useCallback"),
+		useEffect: hook("useEffect"),
+	};
+});
+vi.mock("react-router-dom", () => ({ useNavigate: () => () => {} }));
+vi.mock("@urnetwork/sdk/react", () => ({ useAuth: () => ({ clearAuth: () => {} }) }));
+vi.mock("@/utils/ip-info", () => ({ fetchIpInfo: () => new Promise(() => {}) }));
+vi.mock("@/utils/use-connection-manager", () => ({
+	useConnectionManager: () => ({
+		status: shared.status,
+		error: null,
+		outOfBalance: null,
+		clientLimit: null,
+		blocked: null,
+		connect: async () => "connected",
+		disconnect: async () => {},
+		endSession: async () => {},
+		reattach: async () => {},
+		onProxyChange: () => {},
+	}),
+}));
+const NICE = { name: "Nice", connect_location_id: { location_id: "nice" } };
+vi.mock("@/utils/use-provider-list-enhanced", () => ({
+	useProviderListEnhanced: () => ({
+		query: "nice",
+		setQuery: () => {},
+		filteredLocations: { best_matches: [NICE] },
+		error: null,
+		loading: false,
+		retry: () => {},
+	}),
+}));
+vi.mock("@/utils/use-network-retry", () => ({ useNetworkRetry: () => ({ reset: () => {} }) }));
+vi.mock("@/utils/use-alerts-permission", () => ({
+	useAlertsPermission: () => ({ permission: "unread", requesting: false, turnOn: () => {} }),
+}));
+vi.mock("@/utils/use-data-plan-alerts", () => ({
+	useDataPlanAlerts: () => ({ lowData: null, proEnding: null }),
+	useOutOfDataOffer: () => null,
+	useDataPlanAlertsSetting: () => ({ setting: { value: null, saving: false, failed: false }, toggle: () => {} }),
+}));
+vi.mock("@/utils/use-hosted-proxies", () => ({
+	useHostedProxies: () => ({
+		view: NO_HOSTED_PROXIES_VIEW,
+		settling: false,
+		opened: false,
+		closeGrace: () => {},
+		skip: () => {},
+		open: () => {},
+		refused: () => {},
+		pay: () => {},
+		notPaid: () => {},
+	}),
+}));
+
+// lets everything that was answered be heard
+const settle = async () => {
+	for (let i = 0; i < 5; i++) await new Promise<void>((resolve) => setImmediate(resolve));
+};
+
+// every element in what a component returned, and every text
+function walk(node: ReactNode, elements: ReactElement[], texts: string[]): void {
+	if (typeof node === "string") texts.push(node);
+	else if (Array.isArray(node)) for (const child of node) walk(child as ReactNode, elements, texts);
+	else if (isValidElement(node)) {
+		elements.push(node);
+		walk((node.props as { children?: ReactNode }).children, elements, texts);
+	}
+}
+
+const position = (label: string) => ({ lat: 1, lon: 2, accuracy: 3, precision: "city", label, updatedAt: Date.now() });
+
+describe("what changes while the connect screen's first reads are out", () => {
+	let mock: ChromeMock;
+	let runtime: HooksRuntime;
+	let answer: () => void;
+
+	beforeEach(() => {
+		mock = installChromeMock();
+		shared.status = "idle";
+		const held = new Promise<void>((resolve) => {
+			answer = resolve;
+		});
+		const local = mock.chrome.storage.local as unknown as { get: (key: string) => Promise<unknown> };
+		const get = local.get;
+		local.get = async (key) => {
+			const stored = await get(key);
+			await held;
+			return stored;
+		};
+		const background = mock.chrome.runtime as unknown as { sendMessage: (m: { type?: string }) => Promise<unknown> };
+		background.sendMessage = async (request) => {
+			const reply = request.type === GET_WEBRTC_PROTECTION ? { protection: "protected" } : undefined;
+			await held;
+			return reply;
+		};
+	});
+	afterEach(() => runtime.unmount());
+
+	async function open(): Promise<void> {
+		const { ConnectScreen } = await import("../src/popup/components/ConnectScreen");
+		runtime = new HooksRuntime(() => ConnectScreen({}) as ReactNode);
+		shared.runtime = runtime;
+		runtime.render();
+		await settle();
+	}
+	async function answered(): Promise<void> {
+		answer();
+		await settle();
+	}
+	function tell(told: Record<string, unknown>): void {
+		for (const listener of [...mock.onMessageListeners]) listener(told);
+	}
+	function store(key: string, newValue: unknown): void {
+		mock.seedStorage({ [key]: newValue });
+		for (const listener of [...mock.onStorageChangedListeners]) listener({ [key]: { newValue } }, "local");
+	}
+
+	function shown(): { elements: ReactElement[]; texts: string[] } {
+		const elements: ReactElement[] = [];
+		const texts: string[] = [];
+		walk(runtime.render(), elements, texts);
+		return { elements, texts };
+	}
+	// the props of the first element that has `props`
+	const find = (props: Record<string, unknown>) =>
+		shown().elements.find((element) =>
+			Object.entries(props).every(([key, value]) => (element.props as Record<string, unknown>)[key] === value),
+		)?.props as Record<string, unknown> | undefined;
+	// the selected location's card, the one location that is not there to click
+	const location = () =>
+		shown().elements
+			.map((element) => element.props as Record<string, unknown>)
+			.find((props) => "locationKey" in props && !("onClick" in props))?.name;
+	const syncs = () => find({ label: message("sync_device_location_with_provider") })?.enabled;
+	const says = (text: string) => shown().texts.some((shownText) => shownText.includes(text));
+
+	const storeLyon = () =>
+		mock.seedStorage({
+			selected_connect_location: JSON.stringify({ name: "Lyon", connect_location_id: { location_id: "lyon" } }),
+		});
+
+	it("shows what was stored when nothing changed", async () => {
+		storeLyon();
+		mock.seedStorage({ [STORAGE_KEY_GEO_ENABLED]: true, [STORAGE_KEY_GEO_POSITION]: position("Lyon, France") });
+		await open();
+		expect(location()).toBe(undefined);
+		expect(syncs()).toBe(null);
+		await answered();
+		expect(location()).toBe("Lyon");
+		expect(syncs()).toBe(true);
+		expect(says("Lyon, France")).toBe(true);
+	});
+
+	it("keeps the location an app moved the device to", async () => {
+		storeLyon();
+		await open();
+		tell({ type: "LOCATION_UPDATED", locationId: "paris", name: "Paris" });
+		expect(location()).toBe("Paris");
+		await answered();
+		expect(location()).toBe("Paris");
+	});
+
+	it("keeps the location the user picked", async () => {
+		storeLyon();
+		await open();
+		(find({ name: "Nice" })?.onClick as () => void)();
+		await settle();
+		expect(location()).toBe("Nice");
+		await answered();
+		expect(location()).toBe("Nice");
+	});
+
+	it("keeps the location sync toggle as it was turned", async () => {
+		mock.seedStorage({ [STORAGE_KEY_GEO_ENABLED]: true });
+		await open();
+		store(STORAGE_KEY_GEO_ENABLED, false);
+		expect(syncs()).toBe(false);
+		await answered();
+		expect(syncs()).toBe(false);
+	});
+
+	it("keeps the newer position, and shows the toggle's answer", async () => {
+		mock.seedStorage({ [STORAGE_KEY_GEO_ENABLED]: true, [STORAGE_KEY_GEO_POSITION]: position("Lyon, France") });
+		await open();
+		store(STORAGE_KEY_GEO_POSITION, position("Paris, France"));
+		await answered();
+		expect(syncs()).toBe(true);
+		expect(says("Paris, France")).toBe(true);
+		expect(says("Lyon, France")).toBe(false);
+	});
+
+	it("keeps saying that another extension took the WebRTC setting", async () => {
+		shared.status = "connected";
+		await open();
+		tell({ type: WEBRTC_PROTECTION_CHANGED, protection: "other_extension" });
+		expect(says(message("extension_webrtc_other_extension"))).toBe(true);
+		await answered();
+		expect(says(message("extension_webrtc_other_extension"))).toBe(true);
+	});
+});
