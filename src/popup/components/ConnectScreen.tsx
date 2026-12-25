@@ -24,6 +24,7 @@ import { useAuth } from "@urnetwork/sdk/react";
 import { useNavigate } from "react-router-dom";
 import { getMessage, locationDisplayName } from "@/utils/i18n";
 import type { ConnectLocation } from "@/utils/sdk-types";
+import { connectLocationKey } from "@/utils/connect-location-key";
 import { STORAGE_KEY_SELECTED_LOCATION, storedSelectedLocation } from "@/utils/selected-location";
 import { chromeStorageAdapter } from "@/utils/storage-adapter";
 import { fetchIpInfo, type IpInfo } from "@/utils/ip-info";
@@ -313,9 +314,8 @@ export const ConnectScreen: React.FC = () => {
 			...(filteredLocations.promoted ?? []),
 			...(filteredLocations.regions ?? []),
 		];
-		const refreshed = all.find(
-			(loc) => loc.connect_location_id?.location_id === selectedLocation.connect_location_id?.location_id,
-		);
+		const selectedKey = connectLocationKey(selectedLocation);
+		const refreshed = all.find((loc) => connectLocationKey(loc) === selectedKey);
 		if (refreshed && refreshed.provider_count !== selectedLocation.provider_count) {
 			// eslint-disable-next-line react-hooks/set-state-in-effect
 			setSelectedLocation(refreshed);

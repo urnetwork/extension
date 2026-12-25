@@ -14,6 +14,10 @@
 // 2026-02-09 to 2026-12-25 it asked for the best available provider whatever the
 // card showed.
 //
+// And that a picked device or collection stays the picked one. Until 2026-12-25
+// the card, and with it Connect, went over to another collection as soon as the
+// list changed.
+//
 // The screen's own effects run here (react-dom/server runs none): a small
 // hooks runtime stands in for react, and what the screen returns is looked at
 // as it is, with none of its children rendered. Every answer holds what was
@@ -99,7 +103,7 @@ class HooksRuntime {
 	}
 }
 
-const shared = vi.hoisted(() => ({ runtime: null as unknown, status: "idle" }));
+const shared = vi.hoisted(() => ({ runtime: null as unknown, status: "idle", list: {} as Record<string, unknown[]> }));
 
 vi.mock("react", async (importOriginal) => {
 	const hook =
@@ -137,11 +141,14 @@ vi.mock("@/utils/use-connection-manager", () => ({
 	}),
 }));
 const NICE = { name: "Nice", connect_location_id: { location_id: "nice" } };
+const DEVICE = { name: "Synthetic device", connect_location_id: { client_id: "device-1" } };
+const COLLECTION = { name: "Synthetic collection", provider_count: 7, connect_location_id: { location_group_id: "group-1" } };
+const OTHER_COLLECTION = { name: "Other collection", provider_count: 9, connect_location_id: { location_group_id: "group-2" } };
 vi.mock("@/utils/use-provider-list-enhanced", () => ({
 	useProviderListEnhanced: () => ({
 		query: "",
 		setQuery: () => {},
-		filteredLocations: { best_matches: [NICE] },
+		filteredLocations: shared.list,
 		error: null,
 		loading: false,
 		retry: () => {},
@@ -204,6 +211,7 @@ describe("the connect screen", () => {
 	beforeEach(() => {
 		mock = installChromeMock();
 		shared.status = "idle";
+		shared.list = { best_matches: [NICE] };
 		connectedAt = [];
 		hold();
 		const local = mock.chrome.storage.local as unknown as { get: (key: string) => Promise<unknown> };
@@ -333,6 +341,34 @@ describe("the connect screen", () => {
 		await open();
 		await answered();
 		expect(location()).toBe("Paris");
+	});
+
+	// the list the popup opens with, and has again once a search is cleared:
+	// collections, and no device
+	const listCollections = async () => {
+		shared.list = { countries: [NICE], promoted: [OTHER_COLLECTION, COLLECTION] };
+		// what is stored renders the screen, with that list
+		store(STORAGE_KEY_GEO_ENABLED, true);
+		await settle();
+	};
+
+	it("keeps showing the device that was picked when the list changes", async () => {
+		mock.seedStorage({ selected_connect_location: JSON.stringify(DEVICE) });
+		await open();
+		await answered();
+		await listCollections();
+		expect(location()).toBe("Synthetic device");
+		await pressConnect();
+		expect(connectedAt).toEqual([DEVICE]);
+	});
+
+	it("shows the collection that was picked with the list's provider count", async () => {
+		mock.seedStorage({ selected_connect_location: JSON.stringify({ ...COLLECTION, provider_count: 1 }) });
+		await open();
+		await answered();
+		await listCollections();
+		expect(location()).toBe("Synthetic collection");
+		expect(find({ name: "Synthetic collection", providerCount: 7 })).toBeDefined();
 	});
 
 	it("shows the best available provider for a stored location it cannot read", async () => {
