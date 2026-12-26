@@ -186,6 +186,7 @@ import {
 	connectLocationPageId,
 	locationIdKey,
 } from "../utils/connect-location-key";
+import { STORAGE_KEY_SELECTED_LOCATION, storedSelectedLocation } from "../utils/selected-location";
 import {
 	clearFailedClient,
 	clearProxyHealth,
@@ -236,9 +237,6 @@ const STORAGE_KEY_CLIENT_ID = "proxy_client_id";
 // (migrateLegacyMultiIp).
 const STORAGE_KEY_MULTI_CLIENT_IDS = "multi_ip_client_ids";
 const MULTI_IP_SLOTS_KEY = "multi_ip_slots";
-// the popup's displayed pick (popup/components/ConnectScreen.tsx), stored as
-// JSON by the popup and as an object by persistLocation
-const STORAGE_KEY_SELECTED_LOCATION = "selected_connect_location";
 
 const ownSignInSettings = defaultOwnSignInSettings();
 
@@ -470,6 +468,7 @@ async function connectInternal(location: ConnectLocation | undefined): Promise<C
 	const saved =
 		record &&
 		!record.replaceOnConnect &&
+		(record.deviceSent || !recordLocation(record)?.connect_location_id?.client_id) &&
 		(!record.networkId || record.networkId === networkId) &&
 		recordLocationKey(record) === connectLocationKey(location)
 			? record
@@ -674,6 +673,7 @@ async function provisionClient(
 		expirationTime: pr.expiration_time,
 		locationId: connectLocationPageId(location),
 		locationKey: connectLocationKey(location),
+		deviceSent: Boolean(location?.connect_location_id?.client_id),
 		networkId,
 	};
 	await saveBridgeSession(record);
@@ -840,7 +840,7 @@ async function followHostedProxiesInternal(): Promise<void> {
 		// rather than leave the browser waiting at a proxy that is gone
 		await questionClient(record.clientId);
 	}
-	const outcome = await connectInternal(record ? recordLocation(record) : await storedPopupLocation());
+	const outcome = await connectInternal(record ? recordLocation(record) : await storedSelectedLocation());
 	if (outcome.ok) {
 		// an open popup shows the connection
 		chrome.runtime
@@ -1581,19 +1581,6 @@ function pageLocation(locationId: string | null): ConnectLocation | undefined {
 		: undefined;
 }
 
-async function storedPopupLocation(): Promise<ConnectLocation | undefined> {
-	const result = await chrome.storage.local.get(STORAGE_KEY_SELECTED_LOCATION);
-	const value: unknown = result[STORAGE_KEY_SELECTED_LOCATION];
-	if (typeof value === "string") {
-		try {
-			return JSON.parse(value) as ConnectLocation;
-		} catch {
-			return undefined;
-		}
-	}
-	return value && typeof value === "object" ? (value as ConnectLocation) : undefined;
-}
-
 async function handleVerb(
 	verb: string,
 	payload: Record<string, unknown> | undefined,
@@ -1689,7 +1676,7 @@ async function handleVerb(
 				if (performanceProfile !== undefined) {
 					await storePerformanceProfile(performanceProfile);
 				}
-				return connectInternal(pageLocation(locationId));
+				return connectFromPage(locationId);
 			});
 			if (!outcome.ok) {
 				const err = new Error(outcome.error) as Error & { code?: string };
@@ -1719,7 +1706,7 @@ async function handleVerb(
 			const name = typeof payload?.name === "string" ? payload.name : undefined;
 			const session = await getSessionInfo();
 			if (!session.connected) {
-				const outcome = await serialize(() => connectInternal(pageLocation(locationId)));
+				const outcome = await serialize(() => connectFromPage(locationId, name));
 				if (!outcome.ok) {
 					const err = new Error(outcome.error) as Error & { code?: string };
 					err.code = outcome.code;
@@ -1756,6 +1743,21 @@ function payloadPerformanceProfile(
 	return payload?.performanceProfile === undefined
 		? undefined
 		: parsePerformanceProfile(payload.performanceProfile);
+}
+
+// A page's connect. The popup shows, and connects at, the location the page
+// connected: one the user picks in the popup meanwhile is newer and stays, and
+// the stored one stays when it is the same, since it may hold what the page
+// does not send (a CONNECT sends no name). Run serialized.
+async function connectFromPage(locationId: string | null, name?: string): Promise<ConnectOutcome> {
+	const location = pageLocation(locationId);
+	const storedKey = async () => connectLocationKey(await storedSelectedLocation());
+	const before = await storedKey();
+	const outcome = await connectInternal(location);
+	if (outcome.ok && before !== connectLocationKey(location) && (await storedKey()) === before) {
+		await persistLocation(locationId, name);
+	}
+	return outcome;
 }
 
 // Persist the current location so the popup and the saved client stay in
@@ -1902,7 +1904,7 @@ export async function migrateLegacyMultiIp(): Promise<void> {
 
 	await serialize(async () => {
 		if (poolConnected) {
-			await connectInternal(await storedPopupLocation());
+			await connectInternal(await storedSelectedLocation());
 			return;
 		}
 		if (isProRequired(await keptHostedProxies(jwtNetworkId(await getJwt())))) {
