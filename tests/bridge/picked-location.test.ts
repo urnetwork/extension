@@ -124,6 +124,51 @@ describe("the picked location", () => {
 		expect(await stored()).toEqual(nice);
 	});
 
+	// ur.io keeps a device or a collection that was handed to it, and connects
+	// there with the id it was given
+	for (const [what, location] of [
+		["device", DEVICE],
+		["collection", { name: "Synthetic collection", connect_location_id: { location_group_id: "group-1" } } as ConnectLocation],
+	] as Array<[string, ConnectLocation]>) {
+		const id = JSON.stringify(location.connect_location_id);
+
+		it(`ur.io connects at a ${what} by the id it was handed`, async () => {
+			inPopup(LYON);
+			expect((await h.connect().request("CONNECT", { locationId: id })).ok).toBe(true);
+			expect(askedFor()).toEqual([location.connect_location_id]);
+			expect(await stored()).toEqual({ connect_location_id: location.connect_location_id });
+		});
+
+		it(`the popup shows the ${what} ur.io moved to`, async () => {
+			inPopup(LYON);
+			const app = h.connect();
+			expect((await app.request("CONNECT", { locationId: "lyon" })).ok).toBe(true);
+			expect((await app.request("SET_LOCATION", { locationId: id, name: location.name })).ok).toBe(true);
+			expect(await stored()).toEqual(location);
+			expect(askedFor()).toHaveLength(1);
+		});
+	}
+
+	it("a client ur.io moved to a device is replaced by one made for it at the next connect", async () => {
+		await h.bridge.connectFromPopup({ connect_location_id: { client_id: "device-0" } } as ConnectLocation);
+		h.connect();
+		const id = JSON.stringify(DEVICE.connect_location_id);
+		expect(await h.bridge.handleExtensionLocationChange(id, DEVICE.name)).toEqual({ delegated: true });
+		await h.bridge.disconnectFromPopup();
+
+		expect((await h.bridge.connectFromPopup(DEVICE)).ok).toBe(true);
+		expect(askedFor()).toEqual([{ client_id: "device-0" }, { client_id: "device-1" }]);
+		expect((await h.bridge.connectFromPopup(DEVICE)).ok).toBe(true);
+		expect(askedFor()).toHaveLength(2);
+	});
+
+	it("ur.io's connect with an id that names no location changes nothing", async () => {
+		inPopup(LYON);
+		expect((await h.connect().request("CONNECT", { locationId: '{"other":"a"}' })).ok).toBe(false);
+		expect(askedFor()).toEqual([]);
+		expect(await stored()).toEqual(LYON);
+	});
+
 	it("a client an earlier version made for a place is kept", async () => {
 		const place = { connect_location_id: { location_id: "location-1" } } as ConnectLocation;
 		await h.bridge.connectFromPopup(place);

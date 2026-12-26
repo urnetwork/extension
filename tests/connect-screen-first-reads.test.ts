@@ -110,6 +110,8 @@ const shared = vi.hoisted(() => ({
 	list: {} as Record<string, unknown[]>,
 	// the background's answer to a connect
 	connectAnswer: undefined as unknown,
+	// and to a pick to hand to an open ur.io tab
+	handOverAnswer: undefined as unknown,
 }));
 
 vi.mock("react", async (importOriginal) => {
@@ -207,6 +209,8 @@ describe("the connect screen", () => {
 	let held: Promise<void>;
 	// the locations the background was asked to connect at, null for best available
 	let connectedAt: unknown[];
+	// what the background was asked to hand to an open ur.io tab
+	let handedOver: unknown[];
 	// the answers asked for from now on wait for `answer`
 	function hold(): void {
 		held = new Promise<void>((resolve) => {
@@ -225,7 +229,9 @@ describe("the connect screen", () => {
 		shared.status = "idle";
 		shared.list = { best_matches: [NICE] };
 		shared.connectAnswer = undefined;
+		shared.handOverAnswer = undefined;
 		connectedAt = [];
+		handedOver = [];
 		mock.seedSignIn(networkToken({ network_id: "network-1", user_id: "user-1" }));
 		hold();
 		const local = mock.chrome.storage.local as unknown as { get: (key: string) => Promise<unknown> };
@@ -235,12 +241,16 @@ describe("the connect screen", () => {
 			await held;
 			return stored;
 		};
-		const background = mock.chrome.runtime as unknown as { sendMessage: (m: { type?: string; location?: unknown }) => Promise<unknown> };
+		const background = mock.chrome.runtime as unknown as { sendMessage: (m: { type?: string; location?: unknown; locationId?: unknown; name?: unknown }) => Promise<unknown> };
 		background.sendMessage = async (request) => {
 			let reply: unknown = request.type === GET_WEBRTC_PROTECTION ? { protection: "protected" } : undefined;
 			if (request.type === "POPUP_CONNECT") {
 				connectedAt.push(request.location);
 				reply = shared.connectAnswer;
+			}
+			if (request.type === "CHANGE_LOCATION") {
+				handedOver.push({ locationId: request.locationId, name: request.name });
+				reply = shared.handOverAnswer;
 			}
 			await held;
 			return reply;
@@ -466,6 +476,29 @@ describe("the connect screen", () => {
 		await answered();
 		expect(location()).toBe("Paris");
 	});
+
+	for (const [what, picked, id] of [
+		["place", NICE, "nice"],
+		["device", DEVICE, '{"client_id":"device-1"}'],
+		["collection", COLLECTION, '{"location_group_id":"group-1"}'],
+	] as const) {
+		it(`a ${what} picked while connected with a ur.io tab open goes to the tab with its id`, async () => {
+			shared.status = "connected";
+			shared.handOverAnswer = { success: true, delegated: true };
+			shared.list = { best_matches: [picked] };
+			storeLyon();
+			await open();
+			await answered();
+			(find({ name: picked.name })?.onClick as () => void)();
+			await settle();
+			expect(handedOver).toEqual([{ locationId: id, name: picked.name }]);
+			expect(connectedAt).toEqual([]);
+
+			// the background tells the popup what it handed over
+			tell({ type: "LOCATION_UPDATED", locationId: id, name: picked.name });
+			expect(location()).toBe(picked.name);
+		});
+	}
 
 	it("keeps the location the user picked", async () => {
 		storeLyon();

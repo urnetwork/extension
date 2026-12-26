@@ -26,7 +26,8 @@ export type BridgeSessionRecord = {
 	// the client was made with the device the user picked. A record at a device
 	// without it was made by a version that left the device out of the request
 	// (until 2026-12-25): its hosted device looks for no provider at all, so the
-	// next connect makes a new client rather than applying it again
+	// next connect makes a new client rather than applying it again. So it does
+	// for a client that ur.io moved to a device (background.ts persistLocation)
 	deviceSent?: boolean;
 	// the network the client belongs to; a record without one predates it and
 	// belongs to the stored identity (setup and logout remove the record)

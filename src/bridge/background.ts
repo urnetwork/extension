@@ -207,6 +207,7 @@ import {
 	BEST_AVAILABLE_LOCATION_KEY,
 	connectLocationKey,
 	connectLocationPageId,
+	handedLocation,
 	locationIdKey,
 } from "../utils/connect-location-key";
 import { STORAGE_KEY_SELECTED_LOCATION, storedSelectedLocation } from "../utils/selected-location";
@@ -1680,14 +1681,8 @@ function recordLocation(record: BridgeSessionRecord): ConnectLocation | undefine
 	try {
 		return { connect_location_id: JSON.parse(key) as unknown } as ConnectLocation;
 	} catch {
-		return pageLocation(record.locationId ?? null);
+		return handedLocation(record.locationId);
 	}
-}
-
-function pageLocation(locationId: string | null): ConnectLocation | undefined {
-	return locationId
-		? ({ connect_location_id: { location_id: locationId } } as ConnectLocation)
-		: undefined;
 }
 
 async function handleVerb(
@@ -1859,7 +1854,7 @@ function payloadPerformanceProfile(
 // the stored one stays when it is the same, since it may hold what the page
 // does not send (a CONNECT sends no name). Run serialized.
 async function connectFromPage(locationId: string | null, name?: string): Promise<ConnectOutcome> {
-	const location = pageLocation(locationId);
+	const location = handedLocation(locationId);
 	const storedKey = async () => connectLocationKey(await storedSelectedLocation());
 	const before = await storedKey();
 	const outcome = await connectInternal(location);
@@ -1873,17 +1868,25 @@ async function connectFromPage(locationId: string | null, name?: string): Promis
 // sync, without touching the proxy connection: the hosted device runs at it
 // now (an app moved it over the device-rpc). `selected_connect_location` is
 // the popup's own display key (see ConnectScreen).
+//
+// A client that was moved to a device was not made with it (deviceSent): its
+// hosted device, made again while no page is open, starts where the client was
+// made for. So the next connect at the device makes one for it.
 async function persistLocation(locationId: string | null, name?: string): Promise<void> {
+	const location = handedLocation(locationId);
+	const locationKey = connectLocationKey(location);
 	const record = await loadBridgeSession();
 	if (record) {
-		await saveBridgeSession({ ...record, locationId, locationKey: locationIdKey(locationId) });
+		await saveBridgeSession({
+			...record,
+			locationId: connectLocationPageId(location),
+			locationKey,
+			deviceSent: record.deviceSent === true && recordLocationKey(record) === locationKey,
+		});
 	}
-	if (locationId) {
+	if (location) {
 		await chrome.storage.local.set({
-			[STORAGE_KEY_SELECTED_LOCATION]: {
-				connect_location_id: { location_id: locationId },
-				...(name ? { name } : {}),
-			},
+			[STORAGE_KEY_SELECTED_LOCATION]: { ...location, ...(name ? { name } : {}) },
 		});
 	} else {
 		await chrome.storage.local.remove(STORAGE_KEY_SELECTED_LOCATION);
@@ -1911,11 +1914,17 @@ export function hasConnectedApp(): boolean {
 // Only a session a page can attach a device to is delegated, the session the
 // page's hostedDeviceSessionKey accepts (standard, with a hosted instance): a
 // session without an instance has no device for a page to move.
+// And only with what a connect elsewhere needs (connectInternal): the token at
+// hand, and a client of the signed-in network. Without the token the popup's
+// own connect then asks for the sign-in, and the browser stays where it is.
+// `locationId` is an id of utils/connect-location-key.ts handedLocationId.
 export async function handleExtensionLocationChange(
 	locationId: string | null,
 	name?: string,
 ): Promise<{ delegated: boolean }> {
 	const pickedAt = Date.now();
+	// an id that names no location is refused before anything changes
+	handedLocation(locationId);
 	const session = await getSessionInfo();
 	if (
 		!session.connected ||
@@ -1923,6 +1932,11 @@ export async function handleExtensionLocationChange(
 		!session.instanceId ||
 		ports.size === 0
 	) {
+		return { delegated: false };
+	}
+	const jwt = await networkToken();
+	const clientNetworkId = (await loadBridgeSession())?.networkId;
+	if (!jwt || (clientNetworkId && clientNetworkId !== (await signedInNetworkId()))) {
 		return { delegated: false };
 	}
 	await persistLocation(locationId, name);

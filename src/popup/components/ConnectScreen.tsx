@@ -23,7 +23,7 @@ import {
 import { useNavigate } from "react-router-dom";
 import { getMessage, locationDisplayName } from "@/utils/i18n";
 import type { ConnectLocation } from "@/utils/sdk-types";
-import { connectLocationKey } from "@/utils/connect-location-key";
+import { connectLocationKey, handedLocation, handedLocationId } from "@/utils/connect-location-key";
 import { STORAGE_KEY_SELECTED_LOCATION, storedSelectedLocation } from "@/utils/selected-location";
 import { chromeStorageAdapter } from "@/utils/storage-adapter";
 import { forgetSignIn } from "@/utils/network-credential";
@@ -386,7 +386,7 @@ export const ConnectScreen: React.FC = () => {
 				try {
 					const res = await chrome.runtime.sendMessage({
 						type: "CHANGE_LOCATION",
-						locationId: location?.connect_location_id?.location_id ?? null,
+						locationId: handedLocationId(location),
 						name: location?.name,
 					});
 					if (res?.success && res.delegated) {
@@ -427,10 +427,7 @@ export const ConnectScreen: React.FC = () => {
 			locationChangedRef.current = true;
 			setSelectedLocation(
 				msg.locationId
-					? ({
-							connect_location_id: { location_id: msg.locationId },
-							...(msg.name ? { name: msg.name } : {}),
-						} as ConnectLocation)
+					? ({ ...handedLocation(msg.locationId), ...(msg.name ? { name: msg.name } : {}) } as ConnectLocation)
 					: null,
 			);
 		};
