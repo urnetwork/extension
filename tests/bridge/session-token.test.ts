@@ -456,12 +456,12 @@ it("a sign-out leaves nothing of the sign-in in either storage", async () => {
 });
 
 it("a pick a ur.io page made is read back like the popup's own", async () => {
-	const { storedConnectLocation } = await import("../../src/utils/stored-location");
+	const { storedSelectedLocation } = await import("../../src/utils/selected-location");
 	const pick = { connect_location_id: { location_id: "location-1" }, name: "Somewhere" } as unknown as ConnectLocation;
 	h.chrome.seedStorage({ selected_connect_location: pick });
-	expect(await storedConnectLocation()).toEqual(pick);
+	expect(await storedSelectedLocation()).toEqual(pick);
 	h.chrome.seedStorage({ selected_connect_location: JSON.stringify(pick) });
-	expect(await storedConnectLocation()).toEqual(pick);
+	expect(await storedSelectedLocation()).toEqual(pick);
 	h.chrome.seedStorage({ selected_connect_location: "not json" });
-	expect(await storedConnectLocation()).toBeUndefined();
+	expect(await storedSelectedLocation()).toBeUndefined();
 });

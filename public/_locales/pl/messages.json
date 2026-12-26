@@ -227,6 +227,10 @@
     "message": "Strony w tej przeglądarce nie będą się ładować, dopóki nie odpowie dostawca lub się nie rozłączysz.",
     "description": "Browser extension popup, under the Disconnect button while the status line reads Finding providers… (conn_finding_providers): the browser is connected, the extension's proxy is set, and no provider answers through it. The extension keeps the proxy set, so pages fail rather than load without URnetwork, until a provider answers or the user presses Disconnect. Worded like extension_out_of_data_held."
   },
+  "extension_waiting_pick_location": {
+    "message": "Możesz też wybrać z listy inną lokalizację lub „Najlepszy dostępny dostawca”.",
+    "description": "Browser extension popup, under extension_waiting_for_provider_held while the browser is connected at a location the user chose and no provider answers there: the way out besides waiting and Disconnect. The list of locations is beside it, with best_available_provider first, which the sentence names in that entry's own words. Nothing changes until the user picks one."
+  },
   "extension_waiting_sign_in": {
     "message": "Być może skończyły Ci się dane. Zaloguj się ponownie, aby to sprawdzić.",
     "description": "Browser extension popup, under extension_waiting_for_provider_held while the status line reads Finding providers…, with a Sign in button (sign_in): the extension is signed in, but the browser restarted since, so it holds no token to read the account with and cannot tell whether the data ran out. Under it, out_of_data_buy_data_disconnect_note says that the button disconnects."

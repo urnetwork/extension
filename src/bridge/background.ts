@@ -178,7 +178,6 @@ import {
 	signedInNetwork,
 	storeSignIn,
 } from "../utils/network-credential";
-import { STORAGE_KEY_SELECTED_LOCATION, storedConnectLocation } from "../utils/stored-location";
 import {
 	loadBridgeSession,
 	saveBridgeSession,
@@ -210,6 +209,7 @@ import {
 	connectLocationPageId,
 	locationIdKey,
 } from "../utils/connect-location-key";
+import { STORAGE_KEY_SELECTED_LOCATION, storedSelectedLocation } from "../utils/selected-location";
 import {
 	clearFailedClient,
 	clearProxyHealth,
@@ -459,8 +459,10 @@ type ConnectOutcome =
 //
 // Without a token at hand (utils/network-credential.ts) the saved client is
 // applied also when a token would ask the server about it, or replace it: it
-// may carry the browser still. Any other connect is then refused with
-// SIGN_IN_REQUIRED and leaves the browser as it was.
+// may carry the browser still. Not a client saved for a device it was made
+// without (bridge/session.ts deviceSent): it carries nothing. Any other
+// connect is then refused with SIGN_IN_REQUIRED and leaves the browser as it
+// was.
 //
 // The saved client is applied at once. Any other connect asks the operator's
 // api first: whether the server still has a saved client the health check
@@ -516,6 +518,7 @@ async function connectInternal(location: ConnectLocation | undefined): Promise<C
 	const saved =
 		record &&
 		!(record.replaceOnConnect && jwt) &&
+		(record.deviceSent || !recordLocation(record)?.connect_location_id?.client_id) &&
 		(!record.networkId || record.networkId === networkId) &&
 		recordLocationKey(record) === connectLocationKey(location)
 			? record
@@ -725,6 +728,7 @@ async function provisionClient(
 		expirationTime: pr.expiration_time,
 		locationId: connectLocationPageId(location),
 		locationKey: connectLocationKey(location),
+		deviceSent: Boolean(location?.connect_location_id?.client_id),
 		networkId,
 	};
 	await saveBridgeSession(record);
@@ -891,7 +895,7 @@ async function followHostedProxiesInternal(): Promise<void> {
 		// rather than leave the browser waiting at a proxy that is gone
 		await questionClient(record.clientId);
 	}
-	const outcome = await connectInternal(record ? recordLocation(record) : await storedConnectLocation());
+	const outcome = await connectInternal(record ? recordLocation(record) : await storedSelectedLocation());
 	if (outcome.ok) {
 		// an open popup shows the connection
 		chrome.runtime
@@ -1781,7 +1785,7 @@ async function handleVerb(
 				if (performanceProfile !== undefined) {
 					await storePerformanceProfile(performanceProfile);
 				}
-				return connectInternal(pageLocation(locationId));
+				return connectFromPage(locationId);
 			});
 			if (!outcome.ok) {
 				const err = new Error(outcome.error) as Error & { code?: string };
@@ -1811,7 +1815,7 @@ async function handleVerb(
 			const name = typeof payload?.name === "string" ? payload.name : undefined;
 			const session = await getSessionInfo();
 			if (!session.connected) {
-				const outcome = await serialize(() => connectInternal(pageLocation(locationId)));
+				const outcome = await serialize(() => connectFromPage(locationId, name));
 				if (!outcome.ok) {
 					const err = new Error(outcome.error) as Error & { code?: string };
 					err.code = outcome.code;
@@ -1848,6 +1852,21 @@ function payloadPerformanceProfile(
 	return payload?.performanceProfile === undefined
 		? undefined
 		: parsePerformanceProfile(payload.performanceProfile);
+}
+
+// A page's connect. The popup shows, and connects at, the location the page
+// connected: one the user picks in the popup meanwhile is newer and stays, and
+// the stored one stays when it is the same, since it may hold what the page
+// does not send (a CONNECT sends no name). Run serialized.
+async function connectFromPage(locationId: string | null, name?: string): Promise<ConnectOutcome> {
+	const location = pageLocation(locationId);
+	const storedKey = async () => connectLocationKey(await storedSelectedLocation());
+	const before = await storedKey();
+	const outcome = await connectInternal(location);
+	if (outcome.ok && before !== connectLocationKey(location) && (await storedKey()) === before) {
+		await persistLocation(locationId, name);
+	}
+	return outcome;
 }
 
 // Persist the current location so the popup and the saved client stay in
@@ -1996,7 +2015,7 @@ export async function migrateLegacyMultiIp(): Promise<void> {
 
 	await serialize(async () => {
 		if (poolConnected) {
-			await connectInternal(await storedConnectLocation());
+			await connectInternal(await storedSelectedLocation());
 			return;
 		}
 		if (isProRequired(await keptHostedProxies(await signedInNetworkId()))) {
