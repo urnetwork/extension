@@ -17,17 +17,22 @@ export function useWebRtcProtection(connected: boolean): WebRtcProtection | null
 	useEffect(() => {
 		if (!connected) return;
 		let cancelled = false;
+		// a change while the question is out is newer than its answer
+		let changed = false;
 		chrome.runtime
 			.sendMessage({ type: GET_WEBRTC_PROTECTION })
 			.then((answer: unknown) => {
-				if (!cancelled) setProtection(parseWebRtcProtection((answer as { protection?: unknown } | undefined)?.protection));
+				if (cancelled || changed) return;
+				setProtection(parseWebRtcProtection((answer as { protection?: unknown } | undefined)?.protection));
 			})
 			.catch(() => {
 				// unread: the popup says nothing it does not know
 			});
 		const onMessage = (message: unknown) => {
-			const { type, protection: changed } = (message ?? {}) as { type?: unknown; protection?: unknown };
-			if (type === WEBRTC_PROTECTION_CHANGED && !cancelled) setProtection(parseWebRtcProtection(changed));
+			const { type, protection } = (message ?? {}) as { type?: unknown; protection?: unknown };
+			if (type !== WEBRTC_PROTECTION_CHANGED || cancelled) return;
+			changed = true;
+			setProtection(parseWebRtcProtection(protection));
 		};
 		chrome.runtime.onMessage?.addListener(onMessage);
 		return () => {
