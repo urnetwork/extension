@@ -8,6 +8,9 @@
 //
 // Driven through the bridge's real wire contract (tests/bridge/harness.ts),
 // with the real sdk client over a fake api (tests/bridge/fake-api.ts).
+import { readdirSync, readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
 	createBridgeHarness,
@@ -464,4 +467,125 @@ it("a pick a ur.io page made is read back like the popup's own", async () => {
 	expect(await storedSelectedLocation()).toEqual(pick);
 	h.chrome.seedStorage({ selected_connect_location: "not json" });
 	expect(await storedSelectedLocation()).toBeUndefined();
+});
+
+// chrome.storage.session shows no content script what it holds unless the
+// extension opens it to them (setAccessLevel). Nothing here does.
+describe("the held token is out of a page's reach", () => {
+	it("the background starts and signs in with the area's default access level", async () => {
+		vi.resetModules();
+		const mock = installChromeMock();
+		vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval"] });
+		const setAccessLevel = vi.fn(async () => {});
+		Object.assign(chrome.storage.session, { setAccessLevel });
+		Object.assign(chrome.storage.local, { setAccessLevel });
+		await import("../../src/background/index");
+		await settle();
+		const { storeSignIn } = await import("../../src/utils/network-credential");
+		await storeSignIn(TOKEN_A, { own: true });
+
+		expect(mock.heldToken()).toBe(TOKEN_A);
+		expect(setAccessLevel).not.toHaveBeenCalled();
+	});
+
+	it("no source file sets another access level", () => {
+		const src = fileURLToPath(new URL("../../src", import.meta.url));
+		const files = readdirSync(src, { recursive: true, encoding: "utf8" }).filter((file) => /\.tsx?$/.test(file));
+		expect(files.length).toBeGreaterThan(50);
+		const calls = files.filter((file) =>
+			readFileSync(path.join(src, file), "utf8")
+				.split("\n")
+				.some((line) => line.includes("setAccessLevel") && !line.trimStart().startsWith("//")),
+		);
+		expect(calls).toEqual([]);
+	});
+});
+
+// The browser can stop the worker between any two writes. Who is signed in is
+// stored before the token is held, so a stop in between leaves a sign-in
+// without a token, as after a restart of the browser.
+describe("a worker that is stopped while it signs in", () => {
+	const TOKEN_OTHER = networkToken({
+		network_id: OTHER_NETWORK_ID,
+		network_name: "othernet",
+		user_id: "user-2",
+		session_id: SESSION_B,
+	});
+	const claims = (jwt: string) =>
+		JSON.parse(Buffer.from(jwt.split(".")[1], "base64url").toString("utf8")) as Record<string, unknown>;
+
+	// the worker's storage writes from the `writes`-th on never happen, and it
+	// waits for them for ever: it is gone
+	const stopAfter = (writes: number) => {
+		let made = 0;
+		const areas = [chrome.storage.local, chrome.storage.session] as unknown as Array<
+			Record<"set" | "remove", (value: unknown, callback?: () => void) => unknown>
+		>;
+		const originals = areas.map((area) => ({ set: area.set, remove: area.remove }));
+		areas.forEach((area, i) => {
+			for (const write of ["set", "remove"] as const) {
+				area[write] = (value, callback) => {
+					if (writes <= made) return new Promise(() => {});
+					made++;
+					return originals[i][write](value, callback);
+				};
+			}
+		});
+		// the next worker's writes
+		return () => areas.forEach((area, i) => Object.assign(area, originals[i]));
+	};
+
+	it("between storing who signed in and holding the token: signed in, without a token", async () => {
+		serveApi(redeemsFor(TOKEN_OTHER));
+		chrome.storage.session.set = (() => new Promise(() => {})) as typeof chrome.storage.session.set;
+		void h.bridge.signInWithCode("code-1");
+		await settle();
+
+		vi.resetModules();
+		const credential = await import("../../src/utils/network-credential");
+		expect(await credential.readSignIn()).toEqual({ signedIn: true, tokenHeld: false });
+		expect(await credential.signedInNetwork()).toMatchObject({ networkId: OTHER_NETWORK_ID, userId: "user-2" });
+		expect(await credential.networkToken()).toBeNull();
+		expectNoneStored(h.chrome, TOKEN_OTHER);
+		const next = await import("../../src/bridge/background");
+		expect(await next.connectFromPopup(undefined)).toMatchObject({ ok: false, code: "sign_in_required" });
+		expect(h.api.authNetworkClient).not.toHaveBeenCalled();
+	});
+
+	it("at any write of a change of account: never signed in with the other account's token", async () => {
+		const states = new Set<string>();
+		let done = false;
+		for (let writes = 0; !done; writes++) {
+			expect(writes).toBeLessThan(100);
+			h = await createBridgeHarness();
+			await ownSignedIn();
+			serveApi(redeemsFor(TOKEN_OTHER));
+			const nextWorker = stopAfter(writes);
+			void h.bridge.signInWithCode("code-1").then(() => {
+				done = true;
+			});
+			await settle();
+			nextWorker();
+
+			vi.resetModules();
+			const credential = await import("../../src/utils/network-credential");
+			const [network, held] = [await credential.signedInNetwork(), await credential.networkToken()];
+			if (held) {
+				expect(network, `stopped at write ${writes}`).toMatchObject({
+					networkId: claims(held).network_id,
+					userId: claims(held).user_id,
+				});
+			}
+			expectNoneStored(h.chrome, TOKEN_A, TOKEN_OTHER);
+			states.add(`${network?.networkId ?? "signed out"}${held ? "" : ", no token"}`);
+		}
+		// every state in between was met
+		expect([...states]).toEqual([
+			NETWORK_ID,
+			`${NETWORK_ID}, no token`,
+			"signed out, no token",
+			`${OTHER_NETWORK_ID}, no token`,
+			OTHER_NETWORK_ID,
+		]);
+	});
 });
