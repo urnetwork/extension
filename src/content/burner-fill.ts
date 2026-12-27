@@ -363,8 +363,8 @@ class Filler {
 	}
 
 	private async passkeyCreate(ask: Extract<PasskeyAsk, { kind: "create" }>): Promise<void> {
-		// where Burner can't answer now, the browser's own passkeys take it, with no question
-		const ready = this.background.ask({ ask: "logins" });
+		// where Burner can't answer now, or has no passkeys for the site, the browser's own take it, with no question
+		const ready = this.background.ask({ ask: "passkeys", rpId: ask.rpId, credentialIds: [] });
 		this.cancels.set(ask.id, ready.cancel);
 		const state = (await ready.answer) as BurnerLogins;
 		if (state.refused !== undefined || !ask.algorithms.includes(-7)) {
