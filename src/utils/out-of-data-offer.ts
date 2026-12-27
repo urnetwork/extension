@@ -6,6 +6,9 @@
 // - Otherwise (expired, redeemed, refused, the in-app holdout, an older server
 //   that answers "Unknown surface.", or no answer) the regular 14-day trial at
 //   the regular price.
+// - A network that gets no free trial (owner, 2026-12-22: one per account), or
+//   whose trial the server did not say, is promised none, with or without the
+//   welcome offer: Get Pro, and ur.io's sheet says what is charged.
 // The issue call is idempotent and issues once per network: for a network
 // that has an offer it answers that offer, whatever its state, so one call
 // tells all three cases apart (bridge/api.ts issueWelcomeOffer).
@@ -28,22 +31,22 @@ export const OUT_OF_DATA_OFFER_SURFACE = "out_of_data";
 
 export const OUT_OF_DATA_OFFER_MESSAGE = "OUT_OF_DATA_OFFER";
 
-// welcome: the welcome offer, percentOff off the first year; trial: the
-// regular 14-day trial
-export type OutOfDataOffer = { kind: "welcome"; percentOff: number } | { kind: "trial" };
+// welcome: the welcome offer, a free trial with percentOff off the first year;
+// trial: the regular 14-day trial; pro: Pro, with no word of a trial
+export type OutOfDataOffer = { kind: "welcome"; percentOff: number } | { kind: "trial" } | { kind: "pro" };
 
-export const TRIAL_OFFER: OutOfDataOffer = { kind: "trial" };
+export const PLAIN_PRO_OFFER: OutOfDataOffer = { kind: "pro" };
 
 /** Whether an offer as the server answered it can be redeemed at `now`. */
 export function welcomeOfferEligible(offer: WelcomeOfferReading | null, now: number): boolean {
 	return offer !== null && offer.state === "active" && now < offer.expiresAt && 0 < offer.percentOff;
 }
 
-/** The offer as the background answered it, or the trial when the answer is not one. */
+/** The offer as the background answered it, or plain Pro when the answer is not one. */
 export function parseOutOfDataOffer(value: unknown): OutOfDataOffer {
 	const offer = (value ?? {}) as { kind?: unknown; percentOff?: unknown };
 	if (offer.kind === "welcome" && typeof offer.percentOff === "number" && 0 < offer.percentOff) {
 		return { kind: "welcome", percentOff: offer.percentOff };
 	}
-	return TRIAL_OFFER;
+	return offer.kind === "trial" ? { kind: "trial" } : PLAIN_PRO_OFFER;
 }

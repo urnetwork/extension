@@ -15,7 +15,8 @@ import { openBuyDataAfterDisconnect } from "@/utils/use-data-plan-alerts";
 //   when the free data refreshes; its way forward is ur.io's Get Pro, named by
 //   the offer the background found (`offer`, utils/out-of-data-offer.ts): the
 //   welcome offer, issued now if the network was never issued one, else the
-//   regular free trial. No data packs.
+//   regular free trial, or Get Pro for an account that gets no trial. No data
+//   packs.
 // - Pro at its plan's data: Data limit reached, and Buy data (ur.io's data
 //   packs; the extension is sold outside the browser stores, D1).
 // While the proxy holds the traffic, ur.io cannot load through it. Pro's Buy

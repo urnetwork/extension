@@ -3,7 +3,9 @@
 // - never issued one: it is issued now, from the surface out_of_data, and shown;
 // - an active one: shown;
 // - otherwise (expired, redeemed, refused, an older server's "Unknown
-//   surface.", no answer): the regular 14-day trial.
+//   surface.", no answer): the regular 14-day trial;
+// - a network that gets no free trial, or whose trial the server did not say:
+//   Get Pro, with no word of a trial.
 // The background makes the call (OUT_OF_DATA_OFFER), with the network's jwt.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { installChromeMock, POPUP_SENDER, type ChromeMock } from "./chrome-mock";
@@ -20,14 +22,18 @@ describe("the out-of-data Pro offer", () => {
 	let issue: typeof import("../src/utils/out-of-data-offer-issue");
 	let shared: typeof import("../src/utils/out-of-data-offer");
 	const issueWelcomeOffer = vi.fn();
+	// what the network's year of Pro costs and starts with (bridge/api.ts)
+	const proOffer = vi.fn();
 
 	beforeEach(async () => {
 		vi.resetModules();
 		mock = installChromeMock();
 		mock.seedStorage({ by_jwt: JWT });
 		issueWelcomeOffer.mockReset();
+		proOffer.mockReset().mockResolvedValue({ trialDays: 14 });
 		vi.doMock("../src/bridge/api", () => ({
 			issueWelcomeOffer: (...args: unknown[]) => issueWelcomeOffer(...args),
+			proOffer: (...args: unknown[]) => proOffer(...args),
 		}));
 		issue = await import("../src/utils/out-of-data-offer-issue");
 		shared = await import("../src/utils/out-of-data-offer");
@@ -56,11 +62,27 @@ describe("the out-of-data Pro offer", () => {
 		expect(await issue.outOfDataOffer(() => NOW)).toEqual({ kind: "trial" });
 	});
 
-	it("signed out: the trial, and no call", async () => {
+	// one free trial per account: the button follows the server's answer
+	it("no free trial, or none the server said: Get Pro, with or without the welcome offer", async () => {
+		for (const answer of [offer("active"), offer("expired"), null]) {
+			issueWelcomeOffer.mockResolvedValue(answer);
+			for (const year of [{ trialDays: 0 }, null]) {
+				proOffer.mockResolvedValue(year);
+				expect(await issue.outOfDataOffer(() => NOW)).toEqual({ kind: "pro" });
+			}
+			proOffer.mockRejectedValue(new Error("offline"));
+			expect(await issue.outOfDataOffer(() => NOW)).toEqual({ kind: "pro" });
+		}
+		// the offer is issued all the same: ur.io's sheet shows it
+		expect(issueWelcomeOffer).toHaveBeenCalledWith(JWT, "out_of_data");
+	});
+
+	it("signed out: Get Pro, and no call", async () => {
 		mock.storageData.delete("by_jwt");
 
-		expect(await issue.outOfDataOffer(() => NOW)).toEqual({ kind: "trial" });
+		expect(await issue.outOfDataOffer(() => NOW)).toEqual({ kind: "pro" });
 		expect(issueWelcomeOffer).not.toHaveBeenCalled();
+		expect(proOffer).not.toHaveBeenCalled();
 	});
 
 	it("asked twice at once: one call", async () => {
@@ -76,11 +98,12 @@ describe("the out-of-data Pro offer", () => {
 		expect(issueWelcomeOffer).toHaveBeenCalledTimes(1);
 	});
 
-	it("the popup reads the background's answer, and anything else as the trial", () => {
+	it("the popup reads the background's answer, and anything else as Get Pro", () => {
 		expect(shared.parseOutOfDataOffer({ kind: "welcome", percentOff: 25 })).toEqual({ kind: "welcome", percentOff: 25 });
-		expect(shared.parseOutOfDataOffer({ kind: "welcome", percentOff: 0 })).toEqual({ kind: "trial" });
+		expect(shared.parseOutOfDataOffer({ kind: "welcome", percentOff: 0 })).toEqual({ kind: "pro" });
 		expect(shared.parseOutOfDataOffer({ kind: "trial" })).toEqual({ kind: "trial" });
-		expect(shared.parseOutOfDataOffer(undefined)).toEqual({ kind: "trial" });
+		expect(shared.parseOutOfDataOffer({ kind: "pro" })).toEqual({ kind: "pro" });
+		expect(shared.parseOutOfDataOffer(undefined)).toEqual({ kind: "pro" });
 	});
 });
 
@@ -99,6 +122,7 @@ describe("the background's OUT_OF_DATA_OFFER", () => {
 			subscriptionBalance: vi.fn(async () => null),
 			subscriptionWindows: vi.fn(async () => null),
 			issueWelcomeOffer,
+			proOffer: vi.fn(async () => ({ trialDays: 14 })),
 		}));
 		// the background's start (restore after 2 s) never runs here
 		vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval"] });

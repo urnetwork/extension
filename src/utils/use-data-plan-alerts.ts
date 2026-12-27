@@ -9,7 +9,7 @@ import {
 } from "./data-plan-alerts";
 import {
 	OUT_OF_DATA_OFFER_MESSAGE,
-	TRIAL_OFFER,
+	PLAIN_PRO_OFFER,
 	parseOutOfDataOffer,
 	type OutOfDataOffer,
 } from "./out-of-data-offer";
@@ -65,11 +65,11 @@ export function useDataPlanAlerts(): DataPlanAlerts {
 
 /**
  * Asks the background for the out-of-data Pro offer, which issues the welcome
- * offer if the network was never issued one. Resolves the trial when the
+ * offer if the network was never issued one. Resolves plain Pro when the
  * background does not answer with one.
  */
 export function requestOutOfDataOffer(): Promise<OutOfDataOffer> {
-	return send({ type: OUT_OF_DATA_OFFER_MESSAGE }).then(parseOutOfDataOffer, () => TRIAL_OFFER);
+	return send({ type: OUT_OF_DATA_OFFER_MESSAGE }).then(parseOutOfDataOffer, () => PLAIN_PRO_OFFER);
 }
 
 function openInNewTab(url: string): void {
@@ -130,7 +130,7 @@ function settledWithin(work: Promise<unknown>, capMs: number): Promise<void> {
 
 /**
  * The Pro offer while `active` (a free account's out-of-data alert shows):
- * null until the background first answers, the trial if it has not after
+ * null until the background first answers, plain Pro if it has not after
  * OFFER_WAIT_MS. Asked again each time the alert comes back, which keeps the
  * last answer until the new one.
  */
@@ -140,7 +140,7 @@ export function useOutOfDataOffer(active: boolean): OutOfDataOffer | null {
 		if (!active) return;
 		let cancelled = false;
 		const timeout = setTimeout(() => {
-			if (!cancelled) setOffer((current) => current ?? TRIAL_OFFER);
+			if (!cancelled) setOffer((current) => current ?? PLAIN_PRO_OFFER);
 		}, OFFER_WAIT_MS);
 		void requestOutOfDataOffer().then((answer) => {
 			if (!cancelled) setOffer(answer);

@@ -852,6 +852,19 @@ describe("popup connect screen", () => {
 			expect(html).not.toContain("https://ur.io/buy-data");
 		});
 
+		it("the free plan without a free trial: Get Pro, with no word of a trial", () => {
+			connection.status = "out_of_balance";
+			connection.outOfBalance = { plan: "free", held: true };
+			dataPlan.offer = { kind: "pro" };
+
+			const html = render();
+
+			expect(html).toContain('data-out-of-data-offer="pro"');
+			expect(link(html, "Get Pro")).toBe("https://ur.io/app/offer?entry=out_of_data");
+			expect(html).not.toContain(message("welcome_offer_eyebrow"));
+			expect(html).not.toContain(message("start_free_trial"));
+		});
+
 		it("Pro at its data: a data pack, Buy data, never Get Pro", () => {
 			connection.status = "out_of_balance";
 			connection.outOfBalance = { plan: "pro", held: true };
