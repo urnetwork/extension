@@ -49,9 +49,10 @@
 //   no kill switch, and it can hold a browser back only with a proxy that
 //   refuses everything, which is the offline browser above.
 // - Never silently. The notice during the grace names the date ahead. When the
-//   proxy comes off, the toolbar icon shows a "!" and the extension opens its
-//   own page once in a tab (unless its popup is open and shows it), which says
-//   that this browser's traffic now goes out directly. The browser's
+//   proxy comes off, the toolbar icon shows a "!", with a hover text that offers
+//   UR Pro, and the extension opens its own page once in a tab (unless its popup
+//   is open and shows it), which offers UR Pro and says that URnetwork is off in
+//   this browser and sites see its own IP address. The browser's
 //   notifications are no substitute: their permission is optional, and most
 //   users never gave it. The badge stays until the page or the popup showed
 //   it; a tab that could not open (no window yet) is tried again at the next
@@ -73,6 +74,7 @@ import {
 	type ProOffer,
 	type ProStep,
 } from "@urnetwork/sdk/client";
+import { getMessage } from "./i18n";
 import { parseJwtClaims } from "./jwt-claims";
 import { clearOutOfDataBadge, showOutOfDataBadge } from "./out-of-balance";
 import {
@@ -113,7 +115,7 @@ export const HOSTED_PROXIES_ALARM = "urn-hosted-proxies";
 // shows its own translated screen for the code.
 export const HOSTED_PROXIES_REFUSAL = {
 	code: "proxy_pro_required",
-	message: "The browser extension is part of Pro.",
+	message: "Connect this browser with UR Pro.",
 } as const;
 
 // What the server says: endTime, ms, goes with the grace prompt, else 0
@@ -187,6 +189,7 @@ function parseOffer(value: unknown): ProOffer | null {
 		typeof offer.trialDays === "number" &&
 		typeof offer.currency === "string" &&
 		typeof offer.termsKey === "string" &&
+		typeof offer.noteKey === "string" &&
 		OFFER_BUTTONS.includes(offer.buttonKey)
 		? (offer as ProOffer)
 		: null;
@@ -281,6 +284,7 @@ export async function clearHostedProxiesEnded(): Promise<void> {
 	await chrome.storage.local.remove(STORAGE_KEY_HOSTED_PROXIES_ENDED);
 	await chrome.alarms.clear(HOSTED_PROXIES_ALARM);
 	await clearOutOfDataBadge();
+	await showIconTitle("");
 	// a purchase that is still waited for keeps its own reads
 	await scheduleHostedProxiesRead();
 }
@@ -341,11 +345,24 @@ async function openExtensionPage(): Promise<boolean> {
 	}
 }
 
+// what the toolbar icon says when the pointer is on it, with the badge: "!" alone
+// does not say what a click offers. "" is the extension's name again, in Chrome
+// and in Firefox.
+async function showIconTitle(title: string): Promise<void> {
+	if (!chrome.action?.setTitle) return;
+	try {
+		await chrome.action.setTitle({ title });
+	} catch {
+		// no toolbar icon: the page and the popup still say it
+	}
+}
+
 async function tellOnce(): Promise<void> {
 	const ended = await hostedProxiesEnded();
 	if (!ended || ended.seen) return;
 	// every time, so a browser restart that dropped the badge gets it back
 	await showOutOfDataBadge();
+	await showIconTitle(getMessage("extension_icon_get_ur_pro"));
 	if (ended.opened || (await shownByOpenPopup()) || !(await openExtensionPage())) return;
 	// read again: the page can have marked it seen, or a connect ended it
 	const now = await hostedProxiesEnded();
@@ -370,12 +387,13 @@ export function tellHostedProxiesEnded(): Promise<void> {
 	return telling;
 }
 
-/** The page or the popup shows it: the badge goes. */
+/** The page or the popup shows it: the badge and its hover text go. */
 export async function hostedProxiesEndedSeen(): Promise<void> {
 	const ended = await hostedProxiesEnded();
 	if (!ended || ended.seen) return;
 	await chrome.storage.local.set({ [STORAGE_KEY_HOSTED_PROXIES_ENDED]: { ...ended, seen: true } });
 	await clearOutOfDataBadge();
+	await showIconTitle("");
 }
 
 // ── the popup ────────────────────────────────────────────────────────────────
