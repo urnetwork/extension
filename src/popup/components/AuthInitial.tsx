@@ -7,8 +7,9 @@ import SignInButton from "./SignInButton";
 
 // The popup signed out, or signing in again (`onBack` goes back). A code,
 // typed or from SSO, signs the extension in with a session of its own
-// (utils/code-sign-in.ts), and the popup follows (AppRoutes.tsx).
-const AuthInitial: React.FC<{ onBack?: () => void }> = ({ onBack }) => {
+// (utils/code-sign-in.ts), and the popup follows (AppRoutes.tsx). `onBurner`
+// opens Burner, which needs no sign-in here.
+const AuthInitial: React.FC<{ onBack?: () => void; onBurner?: () => void }> = ({ onBack, onBurner }) => {
 	const [authCode, setAuthCode] = useState("");
 	const [ssoLoading, setSsoLoading] = useState(false);
 	const { signIn, loading, failure, setFailure } = useCodeSignIn();
@@ -145,6 +146,12 @@ const AuthInitial: React.FC<{ onBack?: () => void }> = ({ onBack }) => {
 							{failureText}
 						</UrText>
 					</div>
+				)}
+
+				{onBurner && (
+					<button type="button" onClick={onBurner} className="mt-4 text-xs opacity-60 hover:underline">
+						Burner
+					</button>
 				)}
 			</div>
 		</div>

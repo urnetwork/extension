@@ -36,6 +36,7 @@ import { HOSTED_PROXIES_MESSAGE, tellHostedProxiesEnded } from "../utils/hosted-
 import { OPEN_PRO_MESSAGE, PRO_STEP_SHOWN_MESSAGE } from "../utils/pro-step";
 import type { ConnectLocation } from "../utils/sdk-types";
 import { initDeviceRpcBridge } from "../bridge/device-rpc";
+import { initBurner } from "../burner/background";
 import { startSsoFlow } from "../utils/sso";
 import type { FirefoxGlobal } from "../types/firefox-webext";
 import type { CodeSignInAnswer } from "../utils/code-sign-in";
@@ -77,6 +78,9 @@ chrome.runtime.onStartup.addListener(moveSignIn);
 // app content-channel bridge (ur.io app ↔ extension)
 initBridge();
 initDeviceRpcBridge();
+
+// Burner in web pages: nothing of it runs before the person presses Connect Burner
+initBurner();
 
 function isFirefox(): boolean {
 	return Boolean((globalThis as FirefoxGlobal).browser?.proxy?.onRequest);

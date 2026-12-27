@@ -36,8 +36,36 @@ function lookedUpKeys(): string[] {
 	keys.add("provider_connected_duration_hours");
 	keys.add("provider_connected_duration_minutes");
 	keys.add("insufficient_balance_refreshes_in");
+	// what the app on this computer answers by id (src/burner/session.ts): every text of
+	// that part has one name
+	for (const file of sources(path.join(ROOT, "src/burner"))) {
+		for (const match of readFileSync(file, "utf8").matchAll(/"(browser_fill_[a-z_]+)"/g)) keys.add(match[1]);
+	}
+	for (const key of BURNER_TEXTS) keys.add(key);
 	return [...keys].sort();
 }
+
+// the texts that the app names (sidecar, mail_browser.go and mail_browser_wire.go)
+const BURNER_TEXTS = [
+	"connect",
+	"compare",
+	"paired",
+	"no_network",
+	"no_burner",
+	"full",
+	"page",
+	"login_gone",
+	"approval",
+	"limit",
+	"failed",
+	"address_alone",
+	"keys_lost",
+	"passkey_held",
+	"locked",
+	"app_closed",
+	"ur_stopped",
+	"other_release",
+].map((name) => `browser_fill_${name}`);
 
 const LOCALES = readdirSync(path.join(ROOT, "public/_locales"));
 

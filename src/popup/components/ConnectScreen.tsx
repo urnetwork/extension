@@ -580,6 +580,9 @@ export const ConnectScreen: React.FC = () => {
 						<UrMenuButton>
 							<UrIconHamburger className="size-5 opacity-60 hover:opacity-100 transition-opacity" />
 						</UrMenuButton>
+						<MenuItem className="text-left" onMenuItemClick={() => navigate("/burner")}>
+							<UrText>Burner</UrText>
+						</MenuItem>
 						<MenuItem className="text-left" onMenuItemClick={() => navigate("/licenses")}>
 							<UrText>{getMessage("licenses")}</UrText>
 						</MenuItem>

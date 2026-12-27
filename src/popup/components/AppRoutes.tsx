@@ -1,9 +1,11 @@
-import React from "react";
+import React, { useEffect } from "react";
 import { Routes, Route, Navigate, useNavigate } from "react-router-dom";
 import AuthInitial from "./AuthInitial";
+import { BurnerScreen } from "./BurnerScreen";
 import { ConnectScreen } from "./ConnectScreen";
 import { LicensesScreen } from "./LicensesScreen";
 import { Screen } from "./Screen";
+import { burnerPopupStart } from "@/utils/use-burner";
 import { useSignIn } from "@/utils/use-sign-in";
 
 // Signing in again, from the connect screen: back to it once signed in.
@@ -18,10 +20,31 @@ const SignInScreen: React.FC<{ tokenHeld: boolean }> = ({ tokenHeld }) => {
 // hosted proxy goes on working.
 export const AppRoutes: React.FC = () => {
 	const { signedIn, tokenHeld } = useSignIn();
+	const navigate = useNavigate();
+	useEffect(() => {
+		// connecting this browser to Burner closed the popup, or opened it again
+		burnerPopupStart().then(
+			(atBurner) => {
+				if (atBurner) navigate("/burner");
+			},
+			() => {},
+		);
+		// once, as the popup opens
+		// eslint-disable-next-line react-hooks/exhaustive-deps
+	}, []);
 	if (signedIn === null) return <Screen>{null}</Screen>;
-	if (!signedIn) return <AuthInitial />;
+	// Burner asks the app on this computer, whose sign-in it goes by, and not this one's
+	if (!signedIn) {
+		return (
+			<Routes>
+				<Route path="/burner" element={<BurnerScreen />} />
+				<Route path="*" element={<AuthInitial onBurner={() => navigate("/burner")} />} />
+			</Routes>
+		);
+	}
 	return (
 		<Routes>
+			<Route path="/burner" element={<BurnerScreen />} />
 			<Route path="/" element={<ConnectScreen />} />
 			<Route path="/licenses" element={<LicensesScreen />} />
 			<Route path="/sign-in" element={<SignInScreen tokenHeld={tokenHeld} />} />

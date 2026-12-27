@@ -71,7 +71,11 @@ export function extensionManifest(devBuild: boolean): ManifestOptions {
 		// on alerts asks for it, on the user's click (owner, 2026-11-11;
 		// utils/alerts-permission.ts). Firefox builds from this same manifest
 		// (scripts/patch-firefox-build.js leaves it as is).
-		optional_permissions: ["notifications"],
+		// nativeMessaging and scripting, with every site below, are Burner's: they let
+		// it fill logins from the URnetwork app on the same computer. Only the popup's
+		// Connect Burner asks for them (src/burner/access.ts), so an update asks
+		// nothing, and without them none of Burner's scripts runs in any page.
+		optional_permissions: ["notifications", "nativeMessaging", "scripting"],
 		// App content-channel bridge: relays window.postMessage from the ur.io app
 		// to the background over a Port. The only page↔extension channel that works
 		// on Firefox too (externally_connectable is Chromium-only for web pages).
@@ -116,6 +120,9 @@ export function extensionManifest(devBuild: boolean): ManifestOptions {
 		host_permissions: isFirefox
 			? ["<all_urls>", "https://api.bringyour.com/*", "https://api-v4.bringyour.com/*"]
 			: ["https://api.bringyour.com/*", "https://api-v4.bringyour.com/*"],
+		// Firefox has every site as a host permission above, which its person may take
+		// back; Chrome's is asked for with Burner alone
+		...(isFirefox ? {} : { optional_host_permissions: ["<all_urls>"] }),
 		// MV3's default extension-page CSP has no 'wasm-unsafe-eval', so the popup
 		// could not compile the sdk wasm. The Licenses screen reads the license
 		// list out of it (utils/licenses.ts). Otherwise the MV3 default, unchanged:
@@ -137,6 +144,9 @@ export function extensionManifest(devBuild: boolean): ManifestOptions {
 						strict_min_version: "128.0",
 						data_collection_permissions: {
 							required: ["none"],
+							// Burner's, asked for with Connect Burner alone: the app on the
+							// same computer gets a site's address and gives a login for it
+							optional: ["authenticationInfo", "browsingActivity"],
 						},
 					},
 				},

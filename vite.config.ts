@@ -27,6 +27,11 @@ const outDir = isFirefox ? "dist-firefox" : "dist";
 const GEO_SCRIPTS = [
 	{ entry: "src/content/geo-main.ts", fileName: "geo-main.js" },
 	{ entry: "src/content/geo-config.ts", fileName: "geo-config.js" },
+	// Burner's two, which no manifest names: the background registers them once the
+	// person has connected Burner (src/burner/scripts.ts). Whole files for the same
+	// reasons
+	{ entry: "src/content/burner-fill.ts", fileName: "burner-fill.js" },
+	{ entry: "src/content/burner-passkeys.ts", fileName: "burner-passkeys.js" },
 ];
 
 type ContentScript = { js?: string[] };

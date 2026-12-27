@@ -42,8 +42,10 @@ manifest.browser_specific_settings = {
   gecko: {
     id: 'urnetwork@bringyour.com',
     strict_min_version: '128.0',
+    // as manifest.config.ts has it
     data_collection_permissions: {
-      required: ['none']
+      required: ['none'],
+      optional: ['authenticationInfo', 'browsingActivity']
     }
   }
 };
