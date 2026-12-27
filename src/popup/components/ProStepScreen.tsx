@@ -91,6 +91,12 @@ const OfferTerms: React.FC<{ offer: ProOffer | null }> = ({ offer }) => {
 				</div>
 			)}
 			<p className="pro-step-price">{terms}</p>
+			{/* each card and each account gets one free trial */}
+			{offer !== null && offer.noteKey !== "" && (
+				<p className="pro-step-note" data-testid="pro-step-trial-note">
+					{getMessage(offer.noteKey)}
+				</p>
+			)}
 			{offer !== null && 0 < offer.offerEndTime && (
 				<p data-testid="pro-step-offer-end">
 					{fillPlaceholders(getMessage("offer_available_until"), { date: offerEnd(offer) })}

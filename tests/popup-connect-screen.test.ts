@@ -451,10 +451,17 @@ describe("popup connect screen", () => {
 		it("the welcome offer without a trial, and one whose percent is not known", () => {
 			hosted.view = {
 				...proRequired,
-				offer: { ...welcomeOffer(end), trialDays: 0, buttonKey: "get_pro", termsKey: "plan_terms_first_year_price" },
+				offer: {
+					...welcomeOffer(end),
+					trialDays: 0,
+					buttonKey: "get_pro",
+					termsKey: "plan_terms_first_year_billed_today",
+					noteKey: "trial_used_account_note",
+				},
 			};
 			let html = render();
-			expect(html).toContain("$36 for your first year, then $48/year. Cancel anytime.");
+			expect(html).toContain("$36 billed today for your first year, then $48/year. Cancel anytime.");
+			expect(html).toContain("This account already had its free trial.");
 			expect(html).toContain("25% off your first year");
 			expect(buttons(html)).toEqual([GET_UR_PRO]);
 
@@ -474,12 +481,21 @@ describe("popup connect screen", () => {
 			}
 		});
 
+		// one free trial per card and per account (owner 2026-12-22)
+		it("a trial comes with its rule, under the price", () => {
+			hosted.view = { ...proRequired, offer: TRIAL_OFFER };
+			const html = render();
+			expect(html).toContain("One free trial per account and per card.");
+			expect(html.indexOf('data-testid="pro-step-trial-note"')).toBeGreaterThan(html.indexOf("pro-step-price"));
+		});
+
 		it("no trial from the server: the same button, and not a word of a trial", () => {
 			hosted.view = { ...proRequired, offer: PLAIN_OFFER };
 			const html = render();
 			expect(buttons(html)).toEqual([GET_UR_PRO]);
 			expect(html).toContain("$48 billed today, then every year. Cancel anytime.");
 			expect(html).not.toContain('data-testid="pro-step-cancel"');
+			expect(html).not.toContain('data-testid="pro-step-trial-note"');
 			expect(html).not.toContain(message("start_free_trial"));
 		});
 
