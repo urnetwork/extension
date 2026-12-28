@@ -41,8 +41,6 @@ export function useProviderListEnhanced() {
 					? api.client.networkProviderLocations()
 					: api.client.networkFindProviderLocations({
 							query: searchQuery,
-							enable_max_distance_fraction: true,
-							max_distance_fraction: 0.5,
 						});
 			const [result, sdk] = await Promise.all([request, loadSdk()]);
 
