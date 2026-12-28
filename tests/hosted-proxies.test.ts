@@ -43,6 +43,8 @@ import { STORAGE_KEY_PROXY_CONNECT_CHECK } from "../src/utils/proxy-health-repor
 import type { ConnectLocation } from "../src/utils/sdk-types";
 
 const JWT = makeJwt({ network_id: NETWORK_ID, network_name: "testnet", user_id: "user-1" });
+// what the toolbar icon says while the badge is on it
+const GET_UR_PRO = "Get UR Pro to connect this browser";
 const OTHER_JWT = makeJwt({ network_id: OTHER_NETWORK_ID });
 const location1 = { connect_location_id: { location_id: "location-1" } } as ConnectLocation;
 const location2 = { connect_location_id: { location_id: "location-2" } } as ConnectLocation;
@@ -217,19 +219,22 @@ describe("the popup's watch", () => {
 		expect(asked()).toBe(2);
 	});
 
-	it("the badge goes when it is shown in view, not in a tab behind", async () => {
+	it("the badge and its hover text go when it is shown in view, not in a tab behind", async () => {
 		await noteHostedProxies(JWT, proxies("pro_required"));
 		await startHostedProxiesEnded(NETWORK_ID, Date.now());
 		await chrome.action.setBadgeText({ text: "!" });
+		await chrome.action.setTitle({ title: GET_UR_PRO });
 		page.visibilityState = "hidden";
 		watch = watchHostedProxies(() => {});
 		await settle();
 		expect(ui.badge()).toBe("!");
+		expect(ui.iconTitle()).toBe(GET_UR_PRO);
 
 		page.visibilityState = "visible";
 		for (const listener of page.listeners) listener();
 		await settle();
 		expect(ui.badge()).toBe("");
+		expect(ui.iconTitle()).toBe("");
 		expect(mock.getStored("hosted_proxies_ended")).toMatchObject({ seen: true });
 	});
 
@@ -492,6 +497,8 @@ for (const browser of ["Chromium (Chrome, Edge)", "Firefox"]) {
 			expect(await proxied()).toBe(false);
 			expect(ui.tabs).toEqual([PAGE_URL]);
 			expect(ui.badge()).toBe("!");
+			// the pointer on the icon reads the offer
+			expect(ui.iconTitle()).toBe(GET_UR_PRO);
 			expect(api.removeNetworkClient).not.toHaveBeenCalled();
 			expect(mock.getStored("bridge_session")).toMatchObject({ clientId: clientId(1) });
 
@@ -571,6 +578,7 @@ for (const browser of ["Chromium (Chrome, Edge)", "Firefox"]) {
 			expect(api.authNetworkClient).not.toHaveBeenCalled();
 			expect(mock.heldToken()).toBe(JWT);
 			expect(ui.badge()).toBe("");
+			expect(ui.iconTitle()).toBe("");
 		});
 
 		it("a location change that is refused leaves the browser online, with its client kept", async () => {

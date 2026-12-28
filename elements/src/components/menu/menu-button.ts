@@ -6,6 +6,11 @@ import { menuButtonStyles } from "./menu-button.styles";
 export class MenuButton extends LitElement {
 	static styles = menuButtonStyles;
 
+	// The focus is its button's: the element itself takes none
+	focus(options?: FocusOptions) {
+		this.renderRoot.querySelector("button")?.focus(options);
+	}
+
 	render() {
 		return html`
 			<button class="button" part="button">

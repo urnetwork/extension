@@ -36,6 +36,7 @@ export const TRIAL_OFFER: ProOffer = {
 	trialDays: 9,
 	buttonKey: "start_free_trial",
 	termsKey: "plan_terms_yearly",
+	noteKey: "trial_rule_note",
 };
 
 /** The same without a trial. */
@@ -44,6 +45,7 @@ export const PLAIN_OFFER: ProOffer = {
 	trialDays: 0,
 	buttonKey: "get_pro",
 	termsKey: "plan_terms_yearly_billed_today",
+	noteKey: "",
 };
 
 /** The same with the welcome offer until `end`. */
@@ -58,7 +60,7 @@ export function welcomeOffer(end: number): ProOffer {
 	};
 }
 
-export const REFUSAL_MESSAGE = "Hosted proxies, including the browser extension, are part of Pro.";
+export const REFUSAL_MESSAGE = "Hosted proxies and the browser extension come with UR Pro.";
 
 /** auth-client's refusal of a hosted proxy that needs Pro. */
 export function proRefusal(flags: Record<string, boolean> = { upgrade_required: true, client_limit_exceeded: false }) {
@@ -95,6 +97,8 @@ export type BrowserUi = {
 	closeTab: (id: number) => void;
 	/** the toolbar badge's text; "" for none */
 	badge: () => string;
+	/** the toolbar icon's hover text as last set; "" for the extension's name */
+	iconTitle: () => string;
 	/** whether the browser has a window to open a tab in */
 	setWindow: (open: boolean) => void;
 	/** an open popup's answer to the background's question whether it shows it */
@@ -108,6 +112,7 @@ export function installBrowserUi(mock: ChromeMock): BrowserUi {
 	const closed = new Set<number>();
 	const onRemoved: Array<(tabId: number) => void> = [];
 	let text = "";
+	let title = "";
 	let hasWindow = true;
 	let popup: unknown;
 	const record = mock.chrome.runtime.sendMessage.bind(mock.chrome.runtime) as (message: unknown) => Promise<unknown>;
@@ -132,6 +137,9 @@ export function installBrowserUi(mock: ChromeMock): BrowserUi {
 			}),
 			setBadgeBackgroundColor: vi.fn(async () => {}),
 			setBadgeTextColor: vi.fn(async () => {}),
+			setTitle: vi.fn(async (details: { title: string }) => {
+				title = details.title;
+			}),
 		},
 	});
 	Object.assign(mock.chrome.runtime, {
@@ -151,6 +159,7 @@ export function installBrowserUi(mock: ChromeMock): BrowserUi {
 			for (const listener of onRemoved) listener(id);
 		},
 		badge: () => text,
+		iconTitle: () => title,
 		setWindow: (open) => {
 			hasWindow = open;
 		},

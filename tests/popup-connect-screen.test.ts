@@ -347,6 +347,8 @@ describe("popup connect screen", () => {
 	// (tests/pro-step.test.ts goes through it).
 	describe("the Pro step", () => {
 		const STEP = 'data-testid="pro-step"';
+		// one button for everyone, with and without a trial
+		const GET_UR_PRO = "Get UR Pro";
 		const NOTICE = 'data-testid="hosted-proxies-grace"';
 		const told = { ...NO_HOSTED, networkId: "network-1", networkName: "testnet" };
 		const proRequired: HostedProxiesView = {
@@ -384,7 +386,7 @@ describe("popup connect screen", () => {
 				expect(html, status).toContain(STEP);
 				expect(html, status).toContain(message("extension_pro_required"));
 				expect(html, status).toContain(message("pro_benefits_with_extension"));
-				expect(buttons(html), status).toEqual([message("start_free_trial")]);
+				expect(buttons(html), status).toEqual([GET_UR_PRO]);
 				expect(html, status).not.toContain(LIMIT);
 				expect(html, status).not.toContain("--ur-color-coral");
 				// it was not connected: nothing changed for its traffic
@@ -393,7 +395,8 @@ describe("popup connect screen", () => {
 				expect(links(html), status).toEqual([message("switch_account"), message("sign_out")]);
 				expect(link(html, message("site_connect_free_app_title")), status).toBe("https://ur.io/install");
 			}
-			expect(message("extension_pro_required")).toBe("The browser extension is part of Pro.");
+			expect(message("extension_pro_required")).toBe("Connect this browser with UR Pro.");
+			expect(message("become_supporter")).toBe(GET_UR_PRO);
 		});
 
 		it("not by itself without the token, which a payment could not end: Connect stays, and asks for the sign-in", () => {
@@ -421,7 +424,7 @@ describe("popup connect screen", () => {
 			const cancel = html.indexOf("Cancel at ur.io/app/subscription before the trial ends and you won't be charged.");
 			expect(terms).toBeGreaterThan(0);
 			expect(cancel).toBeGreaterThan(terms);
-			expect(html.indexOf(message("start_free_trial"))).toBeGreaterThan(cancel);
+			expect(html.indexOf(GET_UR_PRO)).toBeGreaterThan(cancel);
 			expect(html).toContain("Opens ur.io in a new tab, signed in to testnet.");
 			expect(html).not.toMatch(/\{\w+\}/);
 		});
@@ -461,12 +464,12 @@ describe("popup connect screen", () => {
 				"25% off your first year",
 				"9 days free, then $36 for your first year, then $48/year. Cancel anytime.",
 				'data-testid="pro-step-offer-end"',
-				"Start free trial with 25% off your first year",
+				GET_UR_PRO,
 			].map((text) => html.indexOf(text));
 			expect(Math.min(...order)).toBeGreaterThan(0);
 			expect(order).toEqual([...order].sort((a, b) => a - b));
 			expect(html).toMatch(/Available until [^<]*2030[^<]*\d:\d\d/);
-			expect(buttons(html)).toEqual(["Start free trial with 25% off your first year"]);
+			expect(buttons(html)).toEqual([GET_UR_PRO]);
 			expect(html).not.toMatch(/\{\w+\}/);
 			// one trial is offered, not two
 			expect(html).not.toMatch(/months? (of Pro )?free/i);
@@ -475,12 +478,19 @@ describe("popup connect screen", () => {
 		it("the welcome offer without a trial, and one whose percent is not known", () => {
 			hosted.view = {
 				...proRequired,
-				offer: { ...welcomeOffer(end), trialDays: 0, buttonKey: "get_pro", termsKey: "plan_terms_first_year_price" },
+				offer: {
+					...welcomeOffer(end),
+					trialDays: 0,
+					buttonKey: "get_pro",
+					termsKey: "plan_terms_first_year_billed_today",
+					noteKey: "trial_used_account_note",
+				},
 			};
 			let html = render();
-			expect(html).toContain("$36 for your first year, then $48/year. Cancel anytime.");
+			expect(html).toContain("$36 billed today for your first year, then $48/year. Cancel anytime.");
+			expect(html).toContain("This account already had its free trial.");
 			expect(html).toContain("25% off your first year");
-			expect(buttons(html)).toEqual(["Get Pro"]);
+			expect(buttons(html)).toEqual([GET_UR_PRO]);
 
 			hosted.view = { ...proRequired, offer: { ...welcomeOffer(end), percentOff: 0, buttonKey: "start_free_trial" } };
 			html = render();
@@ -498,12 +508,21 @@ describe("popup connect screen", () => {
 			}
 		});
 
-		it("no trial from the server: Get Pro, and not a word of a trial", () => {
+		// one free trial per card and per account (owner 2026-12-22)
+		it("a trial comes with its rule, under the price", () => {
+			hosted.view = { ...proRequired, offer: TRIAL_OFFER };
+			const html = render();
+			expect(html).toContain("One free trial per account and per card.");
+			expect(html.indexOf('data-testid="pro-step-trial-note"')).toBeGreaterThan(html.indexOf("pro-step-price"));
+		});
+
+		it("no trial from the server: the same button, and not a word of a trial", () => {
 			hosted.view = { ...proRequired, offer: PLAIN_OFFER };
 			const html = render();
-			expect(buttons(html)).toEqual(["Get Pro"]);
+			expect(buttons(html)).toEqual([GET_UR_PRO]);
 			expect(html).toContain("$48 billed today, then every year. Cancel anytime.");
 			expect(html).not.toContain('data-testid="pro-step-cancel"');
+			expect(html).not.toContain('data-testid="pro-step-trial-note"');
 			expect(html).not.toContain(message("start_free_trial"));
 		});
 
@@ -513,18 +532,31 @@ describe("popup connect screen", () => {
 				const html = render();
 				expect(html).toContain(message("extension_pro_price_on_site"));
 				expect(html).not.toContain("$");
-				expect(buttons(html)).toEqual([message(offer ? "start_free_trial" : "get_pro")]);
+				expect(buttons(html)).toEqual([GET_UR_PRO]);
 			}
 		});
 
-		it("the proxy came off: says that the traffic goes out directly now", () => {
+		// The extension took its proxy off by itself, so this is the one place that
+		// says so: after what UR Pro gives, and still before the price and the button.
+		it("the proxy came off: the offer first, then plainly that URnetwork is off, then the button", () => {
 			hosted.view = { ...proRequired, ended: true };
 			const html = render();
 			expect(html).toContain('data-pro-required-ended="true"');
-			expect(html).toContain(message("extension_traffic_direct_now"));
 			expect(message("extension_traffic_direct_now")).toBe(
-				"This browser's traffic now goes out directly, without URnetwork.",
+				"URnetwork is off in this browser right now, so sites see your own IP address.",
 			);
+			const order = [
+				message("extension_pro_required"),
+				message("pro_benefits_with_extension"),
+				message("extension_traffic_direct_now"),
+				'data-testid="pro-step-terms"',
+				GET_UR_PRO,
+			].map((text) => html.indexOf(text));
+			expect(Math.min(...order)).toBeGreaterThan(0);
+			expect(order).toEqual([...order].sort((a, b) => a - b));
+			// an offer: no error's color, and no word of a refusal or a limit
+			expect(html).not.toContain("--ur-color-coral");
+			expect(html).not.toMatch(/error|limit reached|part of Pro/i);
 		});
 
 		it("the plan could not be read since: Not now leads on to Connect", () => {
@@ -536,8 +568,8 @@ describe("popup connect screen", () => {
 			hosted.view = grace;
 			const html = render();
 			expect(html).toContain(STEP);
-			expect(html).toMatch(/The browser extension is moving to Pro\. Yours works until [^<]*2030[^<]*\./);
-			expect(buttons(html)).toEqual([message("start_free_trial")]);
+			expect(html).toMatch(/Your browser extension works until [^<]*2030[^<]*\. Keep it with UR Pro\./);
+			expect(buttons(html)).toEqual([GET_UR_PRO]);
 			expect(links(html)).toContain(message("not_now"));
 			// it still works: the free app is no way out of anything
 			expect(html).not.toContain('data-testid="pro-step-free-app"');
@@ -559,7 +591,9 @@ describe("popup connect screen", () => {
 				expect(html, step).toContain(message(words));
 				expect(buttons(html), step).toEqual(main);
 				expect(links(html), step).toContain(message("extension_payment_not_made"));
-				for (const key of ["get_pro", "start_free_trial"]) expect(html, step).not.toContain(message(key));
+				for (const key of ["become_supporter", "get_pro", "start_free_trial"]) {
+					expect(html, step).not.toContain(message(key));
+				}
 				expect(html, step).not.toContain('data-testid="pro-step-terms"');
 			}
 		});
@@ -599,10 +633,9 @@ describe("popup connect screen", () => {
 			mock.setLocale("de");
 			hosted.view = { ...proRequired, ended: true, offer: welcomeOffer(end) };
 			const html = render();
-			for (const key of ["offer_percent_off_first_year", "offer_cta_start_trial_percent_off"]) {
-				expect(html, key).toContain(message(key, "de").replace("{percent}", "25"));
-			}
+			expect(html).toContain(message("offer_percent_off_first_year", "de").replace("{percent}", "25"));
 			for (const key of [
+				"become_supporter",
 				"extension_pro_required",
 				"extension_traffic_direct_now",
 				"pro_benefits_with_extension",
@@ -624,7 +657,7 @@ describe("popup connect screen", () => {
 				hosted.view = skipped;
 				const html = render();
 				expect(html).toContain(NOTICE);
-				expect(html).toMatch(/The browser extension is moving to Pro\. Yours works until [^<]*2030[^<]*\./);
+				expect(html).toMatch(/Your browser extension works until [^<]*2030[^<]*\. Keep it with UR Pro\./);
 				expect(html).toContain('data-testid="hosted-proxies-get-pro"');
 				expect(html).toContain('data-close-banner="hostedProxiesGrace"');
 				expect(buttons(html)).toContain("Connect");
