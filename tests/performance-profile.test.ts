@@ -35,6 +35,14 @@ describe("parsePerformanceProfile", () => {
 				{ ...AUTO, allowDirect: true, postQuantumEncryption: true },
 				{ ...wireProfile("auto", null), allow_direct: true, post_quantum_encryption: true },
 			],
+			// nearby locations turned off; on, or not named, is what an earlier
+			// page sent, and nothing of it is on the wire
+			[{ ...AUTO, strictLocation: true }, { ...wireProfile("auto", null), strict_location: true }],
+			[
+				{ ...FIXED_IP_WEB, strictLocation: true },
+				{ ...wireProfile("quality", wireWindow(1, 1)), strict_location: true },
+			],
+			[{ ...AUTO, strictLocation: false }, wireProfile("auto", null)],
 			// null is the sdk's auto
 			[null, null],
 		];
@@ -84,6 +92,7 @@ describe("parsePerformanceProfile", () => {
 			{ ...FIXED_IP_WEB, windowType: undefined },
 			{ ...FIXED_IP_WEB, allowDirect: "false" },
 			{ ...FIXED_IP_WEB, postQuantumEncryption: undefined },
+			{ ...FIXED_IP_WEB, strictLocation: "true" },
 			{ ...FIXED_IP_WEB, windowSize: "1..1" },
 			// max below min panics the multi client
 			{ ...FIXED_IP_WEB, windowSize: { windowSizeMin: 4, windowSizeMax: 1 } },
