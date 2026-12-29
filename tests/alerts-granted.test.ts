@@ -82,7 +82,9 @@ describe("alerts turned on during an out-of-data episode", () => {
 		});
 		connected(mock);
 		await import("../src/background/index");
-		expect(onAdded).toHaveLength(1);
+		// the alerts' listener and Burner's (burner/background.ts), which leaves these
+		// grants alone
+		expect(onAdded).toHaveLength(2);
 	});
 
 	afterEach(() => {
