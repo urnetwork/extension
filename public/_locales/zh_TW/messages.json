@@ -39,6 +39,154 @@
     "message": "最佳匹配",
     "description": "Label for a list or section showing the best matching results."
   },
+  "browser_fill_address_alone": {
+    "message": "Burner 建立了地址，但未能為它儲存密碼。請自行選擇一個。",
+    "description": "URnetwork's browser extension, in its popup or in a small panel beside a field of a web page. The new email address was filled in and the password field was left empty."
+  },
+  "browser_fill_app_closed": {
+    "message": "這部電腦上的 URnetwork 沒有開啟。",
+    "description": "URnetwork's browser extension, in its popup or in a small panel beside a field of a web page. Beside the button browser_fill_open_app."
+  },
+  "browser_fill_approval": {
+    "message": "新地址需要批准。請打開 URnetwork 處理。",
+    "description": "URnetwork's browser extension, in its popup or in a small panel beside a field of a web page. The person asked for a new email address and a rule of theirs has it approved first."
+  },
+  "browser_fill_compare": {
+    "message": "請確認 URnetwork 顯示相同號碼，然後在那裡允許此瀏覽器。",
+    "description": "URnetwork's browser extension, in its popup or in a small panel beside a field of a web page. Under a six-digit number. The URnetwork app on the same computer shows the number too and asks the person whether this browser may use Burner."
+  },
+  "browser_fill_connect": {
+    "message": "讓 Burner 在此瀏覽器中填入密碼、驗證碼、通行密鑰和新地址。",
+    "description": "URnetwork's browser extension, in its popup or in a small panel beside a field of a web page. Before the browser is connected to Burner, above the button browser_fill_connect_button."
+  },
+  "browser_fill_connect_button": {
+    "message": "連接 Burner",
+    "description": "URnetwork's browser extension, in its popup or in a small panel beside a field of a web page. The button that connects the browser to Burner on this computer. Keep the name Burner. The apps name this button in browsers_none."
+  },
+  "browser_fill_failed": {
+    "message": "Burner 未能完成該操作。請再試一次。",
+    "description": "URnetwork's browser extension, in its popup or in a small panel beside a field of a web page. Something failed, and nothing was filled in."
+  },
+  "browser_fill_full": {
+    "message": "其他瀏覽器正在等待你回覆。請打開 URnetwork 先回覆它們。",
+    "description": "URnetwork's browser extension, in its popup or in a small panel beside a field of a web page. The person pressed Connect Burner, and three other browsers wait already."
+  },
+  "browser_fill_keys_lost": {
+    "message": "這部電腦上有一個網絡遺失了金鑰，因此沒有填入任何內容。請先打開 URnetwork。",
+    "description": "URnetwork's browser extension, in its popup or in a small panel beside a field of a web page. The app has to be opened to put it right."
+  },
+  "browser_fill_limit": {
+    "message": "你已達新地址上限。請刪除不需要的地址，或明天再試。",
+    "description": "URnetwork's browser extension, in its popup or in a small panel beside a field of a web page. The person asked for a new email address."
+  },
+  "browser_fill_locked": {
+    "message": "URnetwork 已鎖定。請打開並先解鎖。",
+    "description": "URnetwork's browser extension, in its popup or in a small panel beside a field of a web page. The app on this computer is locked, so Burner can't fill anything in."
+  },
+  "browser_fill_login_gone": {
+    "message": "Burner 已沒有此網站的這項登入資料。",
+    "description": "URnetwork's browser extension, in its popup or in a small panel beside a field of a web page. The person picked a login that was deleted or moved to another site in the meantime. Nothing was filled in."
+  },
+  "browser_fill_mark": {
+    "message": "用 Burner 填入",
+    "description": "URnetwork's browser extension, in its popup or in a small panel beside a field of a web page. What a screen reader says of the small button that stands in a user name or password field."
+  },
+  "browser_fill_more": {
+    "message": "還有更多。打開 URnetwork 查看全部。",
+    "description": "URnetwork's browser extension, in its popup or in a small panel beside a field of a web page. Under a list of 20 logins for one site."
+  },
+  "browser_fill_new_address": {
+    "message": "新地址和密碼",
+    "description": "URnetwork's browser extension, in its popup or in a small panel beside a field of a web page. In the list beside a sign-up form: makes a new Burner email address with a strong password, keeps both and fills them in."
+  },
+  "browser_fill_no_app": {
+    "message": "此瀏覽器在這部電腦上找不到 URnetwork。請從 ur.io 安裝，打開一次，然後再試。",
+    "description": "URnetwork's browser extension, in its popup or in a small panel beside a field of a web page. No URnetwork app and no ur program has set itself up for this browser."
+  },
+  "browser_fill_no_burner": {
+    "message": "現在無法連接 Burner。請打開 URnetwork，在那裡查看 Burner。",
+    "description": "URnetwork's browser extension, in its popup or in a small panel beside a field of a web page. The browser is connected, but the saved logins can't be read now, for example since the device that holds them is off."
+  },
+  "browser_fill_no_network": {
+    "message": "請先在這部電腦上登入 URnetwork。",
+    "description": "URnetwork's browser extension, in its popup or in a small panel beside a field of a web page. Nobody is signed in to the URnetwork app."
+  },
+  "browser_fill_none": {
+    "message": "Burner 沒有 {site} 的登入資料。",
+    "description": "URnetwork's browser extension, in its popup or in a small panel beside a field of a web page. The list beside a field is empty."
+  },
+  "browser_fill_not_granted": {
+    "message": "你的瀏覽器不允許此操作。請再次按「連接 Burner」並選擇「允許」。",
+    "description": "URnetwork's browser extension, in its popup or in a small panel beside a field of a web page. The browser asked whether the extension may talk to a program on this computer, and the person said no. Allow is the browser's own button."
+  },
+  "browser_fill_open_app": {
+    "message": "打開 URnetwork",
+    "description": "URnetwork's browser extension, in its popup or in a small panel beside a field of a web page. A button. It opens the app on the same computer."
+  },
+  "browser_fill_other_release": {
+    "message": "URnetwork 已更新。請關閉後重新開啟，再試一次。",
+    "description": "URnetwork's browser extension, in its popup or in a small panel beside a field of a web page. The app that runs and the program that the browser starts are of two versions."
+  },
+  "browser_fill_page": {
+    "message": "Burner 只會在地址以 https 開頭的安全頁面上填入。",
+    "description": "URnetwork's browser extension, in its popup or in a small panel beside a field of a web page. In place of the logins."
+  },
+  "browser_fill_paired": {
+    "message": "Burner 在這裡填入登入資料。每次都需要你解鎖這部電腦。",
+    "description": "URnetwork's browser extension, in its popup or in a small panel beside a field of a web page. The browser is connected to Burner."
+  },
+  "browser_fill_passkey_elsewhere": {
+    "message": "儲存到別處",
+    "description": "URnetwork's browser extension, in its popup or in a small panel beside a field of a web page. A site wants to save a passkey. This button hands the question to the browser itself."
+  },
+  "browser_fill_passkey_held": {
+    "message": "Burner 已有此帳戶的通行密鑰。",
+    "description": "URnetwork's browser extension, in its popup or in a small panel beside a field of a web page. A site asked to save a passkey and says that one that Burner holds is registered."
+  },
+  "browser_fill_passkey_other": {
+    "message": "使用另一個通行密鑰",
+    "description": "URnetwork's browser extension, in its popup or in a small panel beside a field of a web page. A site asks for a passkey and Burner has one. This button hands the question to the browser itself."
+  },
+  "browser_fill_passkey_save": {
+    "message": "儲存到 Burner",
+    "description": "URnetwork's browser extension, in its popup or in a small panel beside a field of a web page. A site wants to save a passkey. This button keeps it in Burner."
+  },
+  "browser_fill_restart": {
+    "message": "關閉此瀏覽器並重新開啟後，Burner 即可使用。",
+    "description": "URnetwork's browser extension, in its popup or in a small panel beside a field of a web page. The person just allowed the extension to talk to the URnetwork app, and the browser gives that to it at its next start only."
+  },
+  "browser_fill_unlock_waits": {
+    "message": "解鎖這部電腦以繼續。",
+    "description": "URnetwork's browser extension, in its popup or in a small panel beside a field of a web page. The app or the system asks for the computer's own unlock now: Windows Hello, Touch ID or the account's password."
+  },
+  "browser_fill_ur_stopped": {
+    "message": "這部電腦上的 URnetwork 沒有回應。請打開它後再試。",
+    "description": "URnetwork's browser extension, in its popup or in a small panel beside a field of a web page. The app or the ur program doesn't run."
+  },
+  "burner_attach_missing": {
+    "message": "未附加",
+    "description": "Writing an email in the Burner tab (B12 in DESIGN-UI.md), in the five-tab app. Burner, a product name, is the app's private email and password manager. The second line of a file's row, under its name, with a Remove button at its end: the person chose this file, and the app closed before it was copied into the message, so it is not part of it."
+  },
+  "burner_attach_missing_help": {
+    "message": "要傳送，請移除未附加的檔案，或重新附加。",
+    "description": "Writing an email in the Burner tab (B12 in DESIGN-UI.md), in the five-tab app. Burner, a product name, is the app's private email and password manager. A line beside the Send button, which is off while one or more files of the email say burner_attach_missing: what the person does so the email can be sent."
+  },
+  "burner_category_passkey": {
+    "message": "通行密鑰",
+    "description": "Burner categories (B6 in DESIGN-UI.md). The label or status reads Passkey"
+  },
+  "burner_provider_create_passkey": {
+    "message": "為 {site} 建立通行密鑰",
+    "description": "Draft for Android Burner password and passkey provider. The person is registering a passkey with a verified website."
+  },
+  "burner_provider_get_passkey": {
+    "message": "為 {site} 選擇通行密鑰",
+    "description": "Draft for Android Burner password and passkey provider. The person is signing in to a verified website."
+  },
+  "cancel": {
+    "message": "取消",
+    "description": "Call to action"
+  },
   "checking_payment": {
     "message": "正在檢查付款",
     "description": "Call to action"
@@ -251,6 +399,10 @@
     "message": "另一個擴充功能正在控制此瀏覽器的 WebRTC 設定，因此網站仍可透過 WebRTC 看到你的真實 IP 位址。請關閉該擴充功能，讓 URnetwork 將其隱藏。",
     "description": "Browser extension popup, under the button while connected, when another extension holds the browser's WebRTC setting at a value that lets WebRTC skip URnetwork's proxy, so websites can read the user's real IP address. Turning the other extension off is done in the browser's extension settings. Keep URnetwork and WebRTC as is."
   },
+  "feedback_sending": {
+    "message": "正在發送…",
+    "description": "Feedback screen: label of the Send button while the feedback is being sent."
+  },
   "forgot_password": {
     "message": "忘記密碼？",
     "description": "Forgot your password?"
@@ -311,6 +463,10 @@
     "message": "開源軟件",
     "description": "Licenses screen: section header for the open source libraries and fonts"
   },
+  "loading": {
+    "message": "載入中...",
+    "description": "Used in ContentView.swift."
+  },
   "login_verify_header": {
     "message": "你收到郵件了",
     "description": "Header for verify screen"
@@ -334,6 +490,14 @@
   "mock_location_waiting_for_provider": {
     "message": "正在等待供應商位置",
     "description": "Status shown while the mock location feature waits for a connected provider's location to become known."
+  },
+  "models_changed": {
+    "message": "此模型已更改。請查看後重新選擇。",
+    "description": "The model picker and its pages (T4, T47 and T48 in DESIGN-UI.md), where a person chooses the AI model for a type of task: after a press that was not carried out, because what the model costs or where it runs had changed since it was shown."
+  },
+  "models_unread": {
+    "message": "無法讀取模型。",
+    "description": "The model picker and its pages (T4, T47 and T48 in DESIGN-UI.md), where a person chooses the AI model for a type of task: in place of the list of models, which couldn't be read. A Retry button is beside it."
   },
   "network_name_label": {
     "message": "網絡名稱",
@@ -382,6 +546,14 @@
   "offer_terms_first_year": {
     "message": "免費 {days} 天，首年 {offer_price}，之後 {regular_price}/年。可隨時取消。",
     "description": "Plan picker with the welcome offer: the terms line under the button (trial, discounted first year, renewal price)."
+  },
+  "only_device_hosted": {
+    "message": "如果遺失此裝置，你將無法再在此帳戶使用 Burner 和 Bot。請建立復原碼。",
+    "description": "The page that sets up Burner, Bot and Storage on the first device of an account, in every app. Burner is a product's name, its email and password manager; Bot is a product's name, its coding agents. A warning, after Later, and on top of the Burner and Storage screens while the person has one device and no recovery code. A recovery code is 12 words to write down."
+  },
+  "only_device_store_browser": {
+    "message": "如果遺失此裝置或清除此網站的資料，其中的郵件和工作階段就會遺失。",
+    "description": "On the free plan, the line on top of Burner and Storage, and what the first set-up ends with: the mail and the sessions (the runs of coding agents) are on this device alone. In a web browser."
   },
   "or": {
     "message": "或",
@@ -475,6 +647,90 @@
     "message": "我們尚未能確認您的購買。如果您已完成結帳，您的計劃將在幾分鐘內自動更新——無需再次購買。",
     "description": "Shown when the post-checkout confirmation poll gives up (2 minutes) without the server confirming the subscription. The purchase is still likely to land later; the background poll and the next launch pick it up. On apple: the delayed phase of PurchaseSuccessView and the MainView snackbar."
   },
+  "recovery_code": {
+    "message": "復原碼",
+    "description": "The phone apps' page of a device that lost its keys: its secure storage lost them, so what this device kept for the network stays closed. The page offers two ways back: the recovery code, or to start new. Also on the page of a new device that waits to be let in, where the code is the person's own way. The recovery code: 12 words a person wrote down, which open their data when a device lost its keys and let a new device in. Here the label of the field that takes it, the title of the page that makes one, and that page's row in Settings."
+  },
+  "recovery_code_active": {
+    "message": "你的復原碼已生效。",
+    "description": "The page that sets up Burner, Bot and Storage on the first device of an account, in every app. Burner is a product's name, its email and password manager; Bot is a product's name, its coding agents. At the end: the recovery code, 12 words that the person wrote down, counts from now on."
+  },
+  "recovery_code_active_unknown": {
+    "message": "我們仍無法確定此代碼是否已生效。在此頁面確認之前，請保留這些單詞。",
+    "description": "The page that sets up Burner, Bot and Storage on the first device of an account, in every app. Burner is a product's name, its email and password manager; Bot is a product's name, its coding agents. Over the 12 words, which stay on the page: the app doesn't know yet whether they count, since it has no answer."
+  },
+  "recovery_code_checksum": {
+    "message": "這些單字不能組成有效的復原碼。請檢查每個單字及其次序。",
+    "description": "The phone apps' page of a device that lost its keys: its secure storage lost them, so what this device kept for the network stays closed. The page offers two ways back: the recovery code, or to start new. Also on the page of a new device that waits to be let in, where the code is the person's own way. Under the field for the recovery code: every word is on the list, but together they are no code, as when two are swapped."
+  },
+  "recovery_code_create": {
+    "message": "建立復原碼",
+    "description": "The page that sets up Burner, Bot and Storage on the first device of an account, in every app. Burner is a product's name, its email and password manager; Bot is a product's name, its coding agents. A button: makes a recovery code, 12 words that the page then shows."
+  },
+  "recovery_code_create_new": {
+    "message": "建立新代碼",
+    "description": "The page that makes a recovery code, 12 words that get a person back into Burner and Bot, in every app. Burner is a product's name, its email and password manager; Bot is a product's name, its coding agents. The button that makes a new code, where there is one already or the last one didn't come into force."
+  },
+  "recovery_code_free_plan": {
+    "message": "如果此裝置遺失金鑰，這 12 個單字可以開啟裝置上的郵件和工作階段。如果裝置本身遺失，它們無法找回這些內容。",
+    "description": "The page that makes a recovery code, 12 words to write down, on the free plan. Its keys are what the device opens its own data with; they can be lost while the device is still there."
+  },
+  "recovery_code_leave": {
+    "message": "不啟用此代碼就離開嗎？",
+    "description": "The page that makes a recovery code, 12 words that get a person back into Burner and Bot, in every app. Burner is a product's name, its email and password manager; Bot is a product's name, its coding agents. A question, when the person goes back while the 12 words of a new code are shown and the code isn't in force. The buttons under it are \"Stay\" and \"Leave\"."
+  },
+  "recovery_code_leave_words": {
+    "message": "這些單詞將無效。",
+    "description": "The page that makes a recovery code, 12 words that get a person back into Burner and Bot, in every app. Burner is a product's name, its email and password manager; Bot is a product's name, its coding agents. Under the question \"Leave without turning this code on?\": the 12 words on this page then never work."
+  },
+  "recovery_code_length": {
+    "message": "復原碼由 12 個單字組成。",
+    "description": "The phone apps' page of a device that lost its keys: its secure storage lost them, so what this device kept for the network stays closed. The page offers two ways back: the recovery code, or to start new. Also on the page of a new device that waits to be let in, where the code is the person's own way. Under the field for the recovery code, when what was typed has fewer or more words."
+  },
+  "recovery_code_made": {
+    "message": "建立於 {date}",
+    "description": "Settings, under the row \"Recovery code\" (recovery_code), and on the page it opens: when the person made the recovery code that counts now, the 12 words they wrote down. {date} is that date, already formatted by the app (\"Oct 29, 2026\"), inserted as is, so no case ending or preposition can attach to it. Not shown while the date isn't known."
+  },
+  "recovery_code_needs_admin": {
+    "message": "必須由另一位管理員批准此代碼。在此之前，它不會生效。",
+    "description": "The page that sets up Burner, Bot and Storage on the first device of an account, in every app. Burner is a product's name, its email and password manager; Bot is a product's name, its coding agents. In a team with several admins: the new recovery code counts only once another one of them approved it."
+  },
+  "recovery_code_not_active": {
+    "message": "此代碼未生效。請建立新代碼。",
+    "description": "The page that sets up Burner, Bot and Storage on the first device of an account, in every app. Burner is a product's name, its email and password manager; Bot is a product's name, its coding agents. At the end: the 12 words that were just shown don't count. Under it a button makes a new code."
+  },
+  "recovery_code_not_yours": {
+    "message": "這不是你目前有效的復原碼。",
+    "description": "The page of a signed-in device that is not in its network yet: another device has to let it in, which is to approve it and not to open a door. The recovery code is 12 words the person wrote down. Under the field: a real code, but not the one that is in effect for this person."
+  },
+  "recovery_code_old_stays": {
+    "message": "你的舊代碼仍然有效。",
+    "description": "The page that makes a recovery code, 12 words that get a person back into Burner and Bot, in every app. Burner is a product's name, its email and password manager; Bot is a product's name, its coding agents. After \"These words won't work.\", or after \"This code isn't active. Create a new one.\": the code the person had before stays in force."
+  },
+  "recovery_code_old_until": {
+    "message": "在此代碼生效之前，你的舊代碼仍然有效。",
+    "description": "The page that makes a recovery code, 12 words that get a person back into Burner and Bot, in every app. Burner is a product's name, its email and password manager; Bot is a product's name, its coding agents. Under the 12 words of a new code, or under the line that this code isn't in force yet, when the person has an older code. \"This one\" is the new code."
+  },
+  "recovery_code_three_days": {
+    "message": "如果有第二部裝置，你可以立即恢復存取。如果只有這些單詞，則需要三天。",
+    "description": "The page that shows the 12 words of a recovery code to write down, and an export of the storage. Burner is an email and password manager, Bot has the coding agents. What helps a person whose device is gone to open both again on a new device: another device of theirs, which approves the new one at once, or these words, after a wait of three days."
+  },
+  "recovery_code_use": {
+    "message": "使用復原碼",
+    "description": "The page of a signed-in device that is not in its network yet: another device has to let it in, which is to approve it and not to open a door. The recovery code is 12 words the person wrote down. A button that opens the field for the code."
+  },
+  "recovery_code_waits": {
+    "message": "必須先由擁有人或管理員批准你的代碼。在此之前，它不會生效。",
+    "description": "The page that makes a recovery code, 12 words that get a person back into Burner and Bot, in every app. Burner is a product's name, its email and password manager; Bot is a product's name, its coding agents. In a team, for a person who isn't an Owner or admin and holds rights by one of the team's own roles. The new code counts only once an Owner or admin approved it. With an older code, recovery_code_old_until stands under it."
+  },
+  "recovery_code_waits_replace": {
+    "message": "如果你建立新代碼，正在等待的代碼將永遠不會生效。",
+    "description": "The page that makes a recovery code, 12 words that get a person back into Burner and Bot, in every app. Burner is a product's name, its email and password manager; Bot is a product's name, its coding agents. In a team, for a person who isn't an Owner or admin and holds rights by one of the team's own roles. The page is opened again while the code waits; beside the button recovery_code_create_new."
+  },
+  "recovery_code_word": {
+    "message": "第 {position} 個單字不在詞表中。請檢查拼寫。",
+    "description": "The phone apps' page of a device that lost its keys: its secure storage lost them, so what this device kept for the network stays closed. The page offers two ways back: the recovery code, or to start new. Also on the page of a new device that waits to be let in, where the code is the person's own way. Under the field for the recovery code, whose words come from a fixed list. {position} is the place of the word that isn't on it, from 1 to 12; the word itself is never shown."
+  },
   "regions": {
     "message": "地區",
     "description": "Provider list group title for regions"
@@ -511,6 +767,70 @@
     "message": "使用中的工作階段太多。請在已登入此帳戶的裝置上前往「帳戶 > 登入工作階段」，登出不再使用的工作階段，然後再試一次。",
     "description": "Sign-in screens, the browser extension's code sign-in among them: a sign-in, or a sign-in with a code, was refused because the account holds its cap of active sessions (the sdk's SessionErrorCodeLimitReached). This device is not signed in, so the line sends the user to a device that is. Nothing was signed out. 'Account' and 'Sessions' are the names of those screens; keep them as the app names them."
   },
+  "set_up_action": {
+    "message": "設定",
+    "description": "The page that sets up Burner, Bot and Storage on the first device of an account, in every app. Burner is a product's name, its email and password manager; Bot is a product's name, its coding agents. The button that begins it."
+  },
+  "set_up_error_failed": {
+    "message": "無法設定 Burner 和 Bot。請再試一次。",
+    "description": "The page that sets up Burner, Bot and Storage on the first device of an account, in every app. Burner is a product's name, its email and password manager; Bot is a product's name, its coding agents. The set-up was refused, and nothing changed."
+  },
+  "set_up_error_presence": {
+    "message": "無法確認是你本人。請再試一次。",
+    "description": "The page that sets up Burner, Bot and Storage on the first device of an account, in every app. Burner is a product's name, its email and password manager; Bot is a product's name, its coding agents. The device asked for a fingerprint, a face or the screen lock, and it failed or was closed."
+  },
+  "set_up_error_sign_in": {
+    "message": "請重新登入以設定 Burner 和 Bot。",
+    "description": "The page that sets up Burner, Bot and Storage on the first device of an account, in every app. Burner is a product's name, its email and password manager; Bot is a product's name, its coding agents. This device's sign-in is of an older kind, which can't set up. The person signs out and in again."
+  },
+  "set_up_free_plan_browser": {
+    "message": "在你的計劃中，每部裝置各自保存自己的郵件和工作階段。它們不會在裝置之間共用。如果遺失此裝置或清除此網站的資料，它們就會遺失。",
+    "description": "The page that sets up Burner, Bot and Storage on the first device of an account, on a plan whose storage is on the devices themselves, which the free plan and Pro are. The plan has no name in it, since the text is for both. In a web browser."
+  },
+  "set_up_intro": {
+    "message": "此裝置會為你的郵件、密碼和 Bot 工作階段建立金鑰。URnetwork 無法讀取或復原它們。",
+    "description": "The page that sets up Burner, Bot and Storage on the first device of an account, in every app. Burner is a product's name, its email and password manager; Bot is a product's name, its coding agents. Its first words, over the button Set up. The keys are cryptographic keys, made on this device and kept there. Bot sessions are the conversations with coding agents."
+  },
+  "set_up_later": {
+    "message": "稍後處理",
+    "description": "The page that sets up Burner, Bot and Storage on the first device of an account, in every app. Burner is a product's name, its email and password manager; Bot is a product's name, its coding agents. Beside \"I wrote it down\", under the 12 words of a recovery code: sets up without the code, which can be made later."
+  },
+  "set_up_later_text": {
+    "message": "如果你在所有裝置上都失去存取權，沒有這些單字就甚麼都無法復原。",
+    "description": "The page that sets up Burner, Bot and Storage on the first device of an account, in every app. Burner is a product's name, its email and password manager; Bot is a product's name, its coding agents. After \"Later\" was pressed beside \"I wrote them down\", under the 12 words of a new recovery code, over the buttons \"Back\" and \"Continue without them\": what going on without the words costs. \"These words\" are the 12 words shown on the same page."
+  },
+  "set_up_not_yours": {
+    "message": "不是你的裝置？請勿批准任何要求，並更改密碼。",
+    "description": "The page that sets up Burner, Bot and Storage on the first device of an account, in every app. Burner is a product's name, its email and password manager; Bot is a product's name, its coding agents. Under the name of the device that was first. If the person doesn't know that device, somebody else may be signed in to their account. To approve is to let a device or a request in."
+  },
+  "set_up_other_first": {
+    "message": "你的另一部裝置已先開始。",
+    "description": "The page that sets up Burner, Bot and Storage on the first device of an account, in every app. Burner is a product's name, its email and password manager; Bot is a product's name, its coding agents. Two devices of the same person were set up at the same time, and the other one was sooner. So this one isn't the first device."
+  },
+  "set_up_owner_first": {
+    "message": "必須先由一位擁有人設定 Burner 和 Bot。",
+    "description": "The page that sets up Burner, Bot and Storage on the first device of an account, in every app. Burner is a product's name, its email and password manager; Bot is a product's name, its coding agents. In a team, to a member who isn't an Owner, before anybody set it up. Owner is a role in the team."
+  },
+  "set_up_started_by": {
+    "message": "由 {device} 開始。",
+    "description": "The page that sets up Burner, Bot and Storage on the first device of an account, in every app. Burner is a product's name, its email and password manager; Bot is a product's name, its coding agents. Under \"Another of your devices started first.\" {device} is the name of that device, such as Pixel 9."
+  },
+  "set_up_title": {
+    "message": "設定 Burner 和 Bot",
+    "description": "The page that sets up Burner, Bot and Storage on the first device of an account, in every app. Burner is a product's name, its email and password manager; Bot is a product's name, its coding agents. Its title, and the line on the Burner, Bot and Storage screens until it is done, over a button Set up."
+  },
+  "set_up_without_words": {
+    "message": "不寫下，繼續",
+    "description": "The page that sets up Burner, Bot and Storage on the first device of an account, in every app. Burner is a product's name, its email and password manager; Bot is a product's name, its coding agents. The button that sets everything up without the 12 words of a recovery code, under set_up_later_text, beside \"Back\". \"Them\" are the words."
+  },
+  "set_up_words": {
+    "message": "請寫下這 12 個單詞並妥善保管。它們只會顯示一次。",
+    "description": "The page that sets up Burner, Bot and Storage on the first device of an account, in every app. Burner is a product's name, its email and password manager; Bot is a product's name, its coding agents. Over the 12 words of the person's new recovery code, which are drawn under it. 12 is the number of words."
+  },
+  "set_up_wrote_down": {
+    "message": "我已寫下",
+    "description": "The page that sets up Burner, Bot and Storage on the first device of an account, in every app. Burner is a product's name, its email and password manager; Bot is a product's name, its coding agents. The button under the 12 words of a new recovery code: the person says that they wrote the words down."
+  },
   "settings_data_plan_alerts": {
     "message": "數據和計劃提示",
     "description": "Settings switch (on by default) for the local notifications about data and the plan: today's free data nearly used, and a year of Pro about to end. It controls only the notifications, not the in-app banners. Same words as the Android notification channel (notification_channel_data_plan_alerts)."
@@ -518,6 +838,10 @@
   "settings_data_plan_alerts_description": {
     "message": "在今日的免費數據即將用完，或一年的 Pro 即將結束時通知我。",
     "description": "Under the Data and plan alerts switch (settings_data_plan_alerts) in Settings: what the notifications are. The switch controls only the notifications; the banners show either way. Keep Pro as is."
+  },
+  "sidecar_state_no_answer": {
+    "message": "伺服器沒有回應。系統會自動重試。",
+    "description": "Why Burner, Bot, Storage or Support can't open on this device yet: the device has a network, but URnetwork's server gave no answer while this device was being set up. The app asks again by itself, and the page has a Retry button beside it for somebody who doesn't want to wait. The server is one of ours, not a mail or web server of the person's."
   },
   "sign_in": {
     "message": "登入",
@@ -559,6 +883,14 @@
     "message": "保持完全私密和匿名",
     "description": "Used as a headline in the Initial Auth carousel."
   },
+  "support_form_goes_to": {
+    "message": "此訊息會連同此裝置上的失敗資料一併傳送給 URnetwork 團隊。回覆不會在這裡顯示。如需答覆，請電郵至 support@ur.io。",
+    "description": "The Support page while Burner and Bot can't start on this device: a line above the Send button of a plain message field. The page shows, below this line, exactly what goes along with the message: a short code for what failed and the app's version. Nobody answers in the app: the message is only stored for the team. support@ur.io is an address, to be kept as it is."
+  },
+  "support_form_offline": {
+    "message": "你已離線。你的訊息會保留在這裡，直到你傳送。",
+    "description": "The Support page while Burner and Bot can't start on this device: the device has no network, so the Send button is off. What the person typed stays in the field, and nothing is sent later without a press of the button."
+  },
   "switch_account": {
     "message": "切換帳戶",
     "description": "Call to action"
@@ -566,6 +898,10 @@
   "sync_device_location_with_provider": {
     "message": "將裝置位置與供應商同步",
     "description": "Toggle that makes the device (or browser, on the extension) report a connected provider's location instead of the real location. The provider used is the most stable (longest-connected) one."
+  },
+  "team_wait_gone": {
+    "message": "此裝置已不在等候中。",
+    "description": "Team waiting for approval (TM3): the device whose request is open no longer waits. Someone may have approved it elsewhere."
   },
   "terms_checkbox": {
     "message": "我同意 URnetwork 的{terms_start}條款和服務{terms_end}以及{privacy_start}私隱政策{privacy_end}",
@@ -578,6 +914,50 @@
   "trial_used_account_note": {
     "message": "此帳戶的免費試用已使用過。",
     "description": "Small line on the plan screen, in place of the free trial, once the account had its free trial."
+  },
+  "unlock_changed": {
+    "message": "在要求你解鎖期間，此登入資料已變更，因此沒有顯示任何內容。請再試一次。",
+    "description": "Burner on Windows, Linux and the Mac (DESIGN-UI.md B6, B8). A line under a saved login, in the place of what the person asked to see: its password, one-time code or notes, which are shown only after the computer's own unlock (Windows Hello, Touch ID or the account's password). Nothing was shown. The login's site, account or address was changed while the prompt was open, so it was not the login the person had allowed (UNLOCK_CHANGED)."
+  },
+  "unlock_failed": {
+    "message": "系統的解鎖提示發生錯誤，因此沒有顯示任何內容。請再試一次。",
+    "description": "Burner on Windows, Linux and the Mac (DESIGN-UI.md B6, B8). A line under a saved login, in the place of what the person asked to see: its password, one-time code or notes, which are shown only after the computer's own unlock (Windows Hello, Touch ID or the account's password). Nothing was shown. The system's prompt could not open or ended in an error of its own (UNLOCK_FAILED)."
+  },
+  "unlock_never_asks": {
+    "message": "此電腦設定為無需詢問你即可允許此操作，因此沒有顯示任何內容。其管理員可以變更此設定。",
+    "description": "Burner on Windows, Linux and the Mac (DESIGN-UI.md B6, B8). A line under a saved login, in the place of what the person asked to see: its password, one-time code or notes, which are shown only after the computer's own unlock (Windows Hello, Touch ID or the account's password). Nothing was shown. Linux: the computer's own rules say yes to such requests without asking anyone, which proves nothing, so URnetwork refuses (UNLOCK_NEVER_ASKS)."
+  },
+  "unlock_no_agent": {
+    "message": "此桌面上沒有可以詢問你密碼的程式。請在終端機中執行 ur burner password，並附上登入資料的名稱。",
+    "description": "Burner on Windows, Linux and the Mac (DESIGN-UI.md B6, B8). A line under a saved login, in the place of what the person asked to see: its password, one-time code or notes, which are shown only after the computer's own unlock (Windows Hello, Touch ID or the account's password). Nothing was shown. Linux: nothing in this desktop session shows the system's password prompts (no polkit agent). The command `ur burner password`, typed in a terminal with the login's name, asks there. Keep the words `ur burner password` as they are (UNLOCK_NO_AGENT)."
+  },
+  "unlock_no_display": {
+    "message": "這裡沒有可用來要求你解鎖的螢幕。請直接在該電腦上登入，然後再試一次。",
+    "description": "Burner on Windows, Linux and the Mac (DESIGN-UI.md B6, B8). A line under a saved login, in the place of what the person asked to see: its password, one-time code or notes, which are shown only after the computer's own unlock (Windows Hello, Touch ID or the account's password). Nothing was shown. ur runs where nobody could see a prompt: started over a remote terminal, as a service, or with the screen locked (UNLOCK_NO_DISPLAY)."
+  },
+  "unlock_not_installed": {
+    "message": "要顯示此內容，需要適用於你系統的 URnetwork 套件。它會安裝用來詢問你密碼的部分。",
+    "description": "Burner on Windows, Linux and the Mac (DESIGN-UI.md B6, B8). A line under a saved login, in the place of what the person asked to see: its password, one-time code or notes, which are shown only after the computer's own unlock (Windows Hello, Touch ID or the account's password). Nothing was shown. Linux: URnetwork came as a plain archive, an AppImage or a flatpak. Only its packages for Debian and Ubuntu, Fedora and Arch install the part that asks for the password (UNLOCK_NOT_INSTALLED)."
+  },
+  "unlock_not_set_up": {
+    "message": "你在此電腦上的帳戶沒有可用來解鎖的密碼。請在系統設定中設定密碼，然後再試一次。",
+    "description": "Burner on Windows, Linux and the Mac (DESIGN-UI.md B6, B8). A line under a saved login, in the place of what the person asked to see: its password, one-time code or notes, which are shown only after the computer's own unlock (Windows Hello, Touch ID or the account's password). Nothing was shown. The person's account on the computer has no password, so there is nothing to unlock with (UNLOCK_NOT_SET_UP)."
+  },
+  "unlock_other_asked": {
+    "message": "此電腦上的另一個程式在同一時刻要求了已儲存的登入資料，因此沒有顯示任何內容。請再試一次。",
+    "description": "Burner on Windows, Linux and the Mac (DESIGN-UI.md B6, B8). A line under a saved login, in the place of what the person asked to see: its password, one-time code or notes, which are shown only after the computer's own unlock (Windows Hello, Touch ID or the account's password). Nothing was shown. Another program on the computer asked for a login at the same moment, so neither got anything (UNLOCK_OTHER_ASKED)."
+  },
+  "unlock_still_open": {
+    "message": "畫面上仍有之前的解鎖提示。請將其關閉，然後再試一次。",
+    "description": "Burner on Windows, Linux and the Mac (DESIGN-UI.md B6, B8). A line under a saved login, in the place of what the person asked to see: its password, one-time code or notes, which are shown only after the computer's own unlock (Windows Hello, Touch ID or the account's password). Nothing was shown. The system's prompt of an earlier request is still open, and only the person can close it (UNLOCK_STILL_OPEN)."
+  },
+  "unlock_too_many": {
+    "message": "短時間內的解鎖提示過多。請等待幾分鐘，然後再試一次。",
+    "description": "Burner on Windows, Linux and the Mac (DESIGN-UI.md B6, B8). A line under a saved login, in the place of what the person asked to see: its password, one-time code or notes, which are shown only after the computer's own unlock (Windows Hello, Touch ID or the account's password). Nothing was shown. Several prompts came within a minute, or the person turned three down, so the computer asks no more for up to five minutes (UNLOCK_TOO_MANY)."
+  },
+  "unlock_unsupported": {
+    "message": "URnetwork 無法在此電腦上要求解鎖，因此無法在此處顯示。",
+    "description": "Burner on Windows, Linux and the Mac (DESIGN-UI.md B6, B8). A line under a saved login, in the place of what the person asked to see: its password, one-time code or notes, which are shown only after the computer's own unlock (Windows Hello, Touch ID or the account's password). Nothing was shown. The computer's system has no unlock that a program can ask for and check (UNLOCK_UNSUPPORTED). Also in the Bot, over the list of sessions and in the list of devices (DESIGN-UI T2, T9): sessions of the person's other devices can't be opened from this computer, for the same reason."
   },
   "use_most_stable_provider": {
     "message": "使用最穩定的供應商",
@@ -606,6 +986,102 @@
   "verify_input_label": {
     "message": "驗證碼",
     "description": "Label for the verification code input field"
+  },
+  "waiting_ask_admin": {
+    "message": "請擁有人、管理員或資訊科技管理員批准此裝置，並與對方核對以下號碼：",
+    "description": "The page of a signed-in device that is not in its network yet: another device has to let it in, which is to approve it and not to open a door. The recovery code is 12 words the person wrote down. In a team, above a number of 60 digits. Owner, Admin and IT admin are roles of a team."
+  },
+  "waiting_code_admin": {
+    "message": "你的復原碼已被接受。管理員亦必須批准此裝置。",
+    "description": "The page of a signed-in device that is not in its network yet: another device has to let it in, which is to approve it and not to open a door. The recovery code is 12 words the person wrote down. In a team, after the code was entered."
+  },
+  "waiting_code_after": {
+    "message": "你的復原碼會在 {hours} 小時後批准此裝置。在此之前，你的其他裝置可以阻止。屆時你需要再次輸入復原碼。",
+    "description": "The page of a signed-in device that is not in its network yet: another device has to let it in, which is to approve it and not to open a door. The recovery code is 12 words the person wrote down. Above the field for the code. The person enters the same code a second time after the wait."
+  },
+  "waiting_code_again": {
+    "message": "請再次輸入復原碼以完成。",
+    "description": "The page of a signed-in device that is not in its network yet: another device has to let it in, which is to approve it and not to open a door. The recovery code is 12 words the person wrote down. The wait is over. Above the field for the code."
+  },
+  "waiting_code_counts": {
+    "message": "如果沒有其他裝置阻止，此裝置將在 {from} 獲得批准。應用程式可以保持關閉。之後請再次輸入你的 12 個單字。",
+    "description": "The page of a signed-in device that is not in its network yet: another device has to let it in, which is to approve it and not to open a door. The person entered their recovery code, which is 12 words they wrote down. The server lets the device in by itself on {from}, a date with its time, such as Dec 26, 8:20 PM. The person enters the same 12 words a second time after that, with no end date."
+  },
+  "waiting_code_counts_holder": {
+    "message": "如果沒有其他裝置阻止，從 {from} 起，只要保存你的儲存空間的那部裝置上開啟了應用程式，此裝置就會獲得批准。請最遲在 {until} 在那部裝置上開啟應用程式。之後請再次輸入你的 12 個單字。",
+    "description": "The page of a signed-in device that is not in its network yet: another device has to let it in, which is to approve it and not to open a door. The person entered their recovery code, which is 12 words they wrote down. The network's storage is on another device of the person, and only that device can let this one in, while its app is open. {from} is a date with its time, such as Dec 26, 8:20 PM. {until} is the last day on which it still works, a date alone, such as Dec 30, and that whole day counts. 'Open it' is the app on that other device. The person enters the same 12 words a second time after that, with no end date."
+  },
+  "waiting_code_ended": {
+    "message": "未能完成。請重新輸入復原碼。",
+    "description": "The page of a signed-in device that is not in its network yet: another device has to let it in, which is to approve it and not to open a door. The recovery code is 12 words the person wrote down. The request ran out, or the code was replaced meanwhile. Above the field for the code."
+  },
+  "waiting_code_expired": {
+    "message": "此要求已過期。輸入你的 12 個單字即可重新要求。三天會重新開始計算。",
+    "description": "The page of a signed-in device that is not in its network yet: another device has to let it in, which is to approve it and not to open a door. The person entered their recovery code, which is 12 words they wrote down. The device wasn't let in within seven days, so the request ended. Above the field for the 12 words, which starts it all again. Only for ur.io in a browser that keeps the network's log itself; every other device shows waiting_code_unanswered."
+  },
+  "waiting_code_now": {
+    "message": "你的復原碼可以批准此裝置。",
+    "description": "The page of a signed-in device that is not in its network yet: another device has to let it in, which is to approve it and not to open a door. The recovery code is 12 words the person wrote down. Above the field for the code, where it counts at once."
+  },
+  "waiting_code_other": {
+    "message": "請輸入與第一次相同的復原碼。",
+    "description": "The page of a signed-in device that is not in its network yet: another device has to let it in, which is to approve it and not to open a door. The recovery code is 12 words the person wrote down. Under the field, at the second entry: another code than the first one."
+  },
+  "waiting_code_other_network": {
+    "message": "你的復原碼與伺服器顯示的內容不符。請勿再次輸入，亦不要在此裝置上使用 Burner 或 Bot。",
+    "description": "The page of a signed-in device that is not in its network yet: another device has to let it in, which is to approve it and not to open a door. The recovery code is 12 words the person wrote down. A warning: the server may not be the one that the person thinks it is. Nothing can be entered after it. Burner and Bot are product names."
+  },
+  "waiting_code_refused": {
+    "message": "你的復原碼目前無法批准此裝置。",
+    "description": "The page of a signed-in device that is not in its network yet: another device has to let it in, which is to approve it and not to open a door. The recovery code is 12 words the person wrote down. Under the field: the network does not take the code at the moment."
+  },
+  "waiting_code_removed": {
+    "message": "此裝置已從你的網絡中移除。請在此裝置上重新登入，然後輸入你的 12 個單字。",
+    "description": "A signed-in device that the person's recovery code, 12 words they wrote down, let into their network. Another device removed it before the words were entered the second time. Every page shows this in place of its content, with a button that signs in again. 'On it' is this same device."
+  },
+  "waiting_code_stopped": {
+    "message": "另一部裝置阻止了此操作。此裝置仍在等待。",
+    "description": "The page of a signed-in device that is not in its network yet: another device has to let it in, which is to approve it and not to open a door. The recovery code is 12 words the person wrote down. Another device of the person's refused what the code had asked for."
+  },
+  "waiting_device_not_provable": {
+    "message": "無法批准此裝置。請在該裝置上登出，然後重新登入。",
+    "description": "The page Other devices, on a device that is in its network. A device that waits to be let in, which is to approve it. It is an old device that has no number to compare. \"There\" is on that device."
+  },
+  "waiting_device_says": {
+    "message": "{device}：{message}",
+    "description": "The page Other devices: why a waiting device can't be opened, a sentence of its own ({message}), after the name of the device it is about ({device}). For example: \"Mara’s laptop: This device is no longer waiting.\""
+  },
+  "waiting_for_approval": {
+    "message": "等待批准",
+    "description": "Something waits for a person to approve it. Apple, Windows, Linux: the upgrade sheet, a purchase waiting for approval (Shared/Views/UpgradeSubscriptionSheet.swift). Android: the Support tab, the status of an agent's message that waits for the person's approval before it is sent."
+  },
+  "waiting_let_in": {
+    "message": "此裝置已獲批准。正在設定…",
+    "description": "The page of a signed-in device that is not in its network yet: another device has to let it in, which is to approve it and not to open a door. The recovery code is 12 words the person wrote down. Another device approved it, and its keys are on their way."
+  },
+  "waiting_line_admin": {
+    "message": "必須由管理員批准此裝置。",
+    "description": "The page of a signed-in device that is not in its network yet: another device has to let it in, which is to approve it and not to open a door. The recovery code is 12 words the person wrote down. The line on the Burner, Bot and Storage screens of a team, over a button Continue."
+  },
+  "waiting_line_device": {
+    "message": "必須由你的另一部裝置批准此裝置。",
+    "description": "The page of a signed-in device that is not in its network yet: another device has to let it in, which is to approve it and not to open a door. The recovery code is 12 words the person wrote down. The line on the Burner, Bot and Storage screens, over a button Continue."
+  },
+  "waiting_no_number": {
+    "message": "連接網絡後會顯示號碼。",
+    "description": "The page of a signed-in device that is not in its network yet: another device has to let it in, which is to approve it and not to open a door. The recovery code is 12 words the person wrote down. In place of the number that the person compares, while there is no connection."
+  },
+  "waiting_nobody": {
+    "message": "沒有人能批准此裝置：沒有其他已登入的裝置，亦沒有復原碼。應用程式的其他功能照常使用。",
+    "description": "The page of a signed-in device that is not in its network yet: another device has to let it in, which is to approve it and not to open a door. The recovery code is 12 words the person wrote down. In place of the number. The rest of the app is the VPN, earnings and payments."
+  },
+  "waiting_or_ur": {
+    "message": "或者在裝有 ur 的電腦上執行：",
+    "description": "The page of a signed-in device that is not in its network yet: another device has to let it in, which is to approve it and not to open a door. The recovery code is 12 words the person wrote down. Under the number, above a command to copy. ur is the name of the command-line program, always in lower case."
+  },
+  "waiting_where": {
+    "message": "在能打開 Burner 的裝置上，前往「{settings}」、「{devices}」，然後選擇此裝置。僅當它顯示以下號碼時才批准：",
+    "description": "The page of a signed-in device that is not in its network yet: another device has to let it in, which is to approve it and not to open a door. The recovery code is 12 words the person wrote down. Above a number of 60 digits. {settings} and {devices} are the names of the two pages as the app shows them. Burner is a product name."
   },
   "welcome_offer_eyebrow": {
     "message": "歡迎優惠",

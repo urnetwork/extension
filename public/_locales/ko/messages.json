@@ -39,6 +39,154 @@
     "message": "최고의 일치",
     "description": "Label for a list or section showing the best matching results."
   },
+  "browser_fill_address_alone": {
+    "message": "Burner가 주소를 만들었지만 비밀번호를 함께 저장하지 못했습니다. 직접 비밀번호를 정하세요.",
+    "description": "URnetwork's browser extension, in its popup or in a small panel beside a field of a web page. The new email address was filled in and the password field was left empty."
+  },
+  "browser_fill_app_closed": {
+    "message": "이 컴퓨터에서 URnetwork가 열려 있지 않습니다.",
+    "description": "URnetwork's browser extension, in its popup or in a small panel beside a field of a web page. Beside the button browser_fill_open_app."
+  },
+  "browser_fill_approval": {
+    "message": "새 주소에는 승인이 필요합니다. URnetwork를 열어 응답하세요.",
+    "description": "URnetwork's browser extension, in its popup or in a small panel beside a field of a web page. The person asked for a new email address and a rule of theirs has it approved first."
+  },
+  "browser_fill_compare": {
+    "message": "URnetwork에 같은 번호가 표시되는지 확인한 다음 거기에서 이 브라우저를 허용하세요.",
+    "description": "URnetwork's browser extension, in its popup or in a small panel beside a field of a web page. Under a six-digit number. The URnetwork app on the same computer shows the number too and asks the person whether this browser may use Burner."
+  },
+  "browser_fill_connect": {
+    "message": "이 브라우저에서 Burner가 비밀번호, 코드, 패스키, 새 주소를 입력하도록 합니다.",
+    "description": "URnetwork's browser extension, in its popup or in a small panel beside a field of a web page. Before the browser is connected to Burner, above the button browser_fill_connect_button."
+  },
+  "browser_fill_connect_button": {
+    "message": "Burner 연결",
+    "description": "URnetwork's browser extension, in its popup or in a small panel beside a field of a web page. The button that connects the browser to Burner on this computer. Keep the name Burner. The apps name this button in browsers_none."
+  },
+  "browser_fill_failed": {
+    "message": "Burner에서 수행하지 못했습니다. 다시 시도하세요.",
+    "description": "URnetwork's browser extension, in its popup or in a small panel beside a field of a web page. Something failed, and nothing was filled in."
+  },
+  "browser_fill_full": {
+    "message": "다른 브라우저가 응답을 기다리고 있습니다. URnetwork를 열어 먼저 응답하세요.",
+    "description": "URnetwork's browser extension, in its popup or in a small panel beside a field of a web page. The person pressed Connect Burner, and three other browsers wait already."
+  },
+  "browser_fill_keys_lost": {
+    "message": "이 컴퓨터의 네트워크 하나가 키를 잃어 아무것도 입력되지 않았습니다. 먼저 URnetwork를 여세요.",
+    "description": "URnetwork's browser extension, in its popup or in a small panel beside a field of a web page. The app has to be opened to put it right."
+  },
+  "browser_fill_limit": {
+    "message": "새 주소 한도에 도달했습니다. 필요 없는 주소를 삭제하거나 내일 다시 시도하세요.",
+    "description": "URnetwork's browser extension, in its popup or in a small panel beside a field of a web page. The person asked for a new email address."
+  },
+  "browser_fill_locked": {
+    "message": "URnetwork가 잠겨 있습니다. 열어서 먼저 잠금을 해제하세요.",
+    "description": "URnetwork's browser extension, in its popup or in a small panel beside a field of a web page. The app on this computer is locked, so Burner can't fill anything in."
+  },
+  "browser_fill_login_gone": {
+    "message": "이 사이트의 해당 로그인 정보가 더 이상 Burner에 없습니다.",
+    "description": "URnetwork's browser extension, in its popup or in a small panel beside a field of a web page. The person picked a login that was deleted or moved to another site in the meantime. Nothing was filled in."
+  },
+  "browser_fill_mark": {
+    "message": "Burner로 입력",
+    "description": "URnetwork's browser extension, in its popup or in a small panel beside a field of a web page. What a screen reader says of the small button that stands in a user name or password field."
+  },
+  "browser_fill_more": {
+    "message": "더 있습니다. 모두 보려면 URnetwork를 여세요.",
+    "description": "URnetwork's browser extension, in its popup or in a small panel beside a field of a web page. Under a list of 20 logins for one site."
+  },
+  "browser_fill_new_address": {
+    "message": "새 주소와 비밀번호",
+    "description": "URnetwork's browser extension, in its popup or in a small panel beside a field of a web page. In the list beside a sign-up form: makes a new Burner email address with a strong password, keeps both and fills them in."
+  },
+  "browser_fill_no_app": {
+    "message": "이 브라우저가 이 컴퓨터에서 URnetwork를 찾을 수 없습니다. ur.io에서 설치하고 한 번 연 다음 다시 시도하세요.",
+    "description": "URnetwork's browser extension, in its popup or in a small panel beside a field of a web page. No URnetwork app and no ur program has set itself up for this browser."
+  },
+  "browser_fill_no_burner": {
+    "message": "지금은 Burner에 연결할 수 없습니다. URnetwork를 열어 거기에서 Burner를 확인하세요.",
+    "description": "URnetwork's browser extension, in its popup or in a small panel beside a field of a web page. The browser is connected, but the saved logins can't be read now, for example since the device that holds them is off."
+  },
+  "browser_fill_no_network": {
+    "message": "먼저 이 컴퓨터의 URnetwork에 로그인하세요.",
+    "description": "URnetwork's browser extension, in its popup or in a small panel beside a field of a web page. Nobody is signed in to the URnetwork app."
+  },
+  "browser_fill_none": {
+    "message": "Burner에 {site}의 로그인이 없습니다.",
+    "description": "URnetwork's browser extension, in its popup or in a small panel beside a field of a web page. The list beside a field is empty."
+  },
+  "browser_fill_not_granted": {
+    "message": "브라우저에서 허용하지 않았습니다. Burner 연결을 다시 누르고 허용을 선택하세요.",
+    "description": "URnetwork's browser extension, in its popup or in a small panel beside a field of a web page. The browser asked whether the extension may talk to a program on this computer, and the person said no. Allow is the browser's own button."
+  },
+  "browser_fill_open_app": {
+    "message": "URnetwork 열기",
+    "description": "URnetwork's browser extension, in its popup or in a small panel beside a field of a web page. A button. It opens the app on the same computer."
+  },
+  "browser_fill_other_release": {
+    "message": "URnetwork가 업데이트되었습니다. 닫았다가 다시 열고 한 번 더 시도하세요.",
+    "description": "URnetwork's browser extension, in its popup or in a small panel beside a field of a web page. The app that runs and the program that the browser starts are of two versions."
+  },
+  "browser_fill_page": {
+    "message": "Burner는 주소가 https로 시작하는 보안 페이지에만 입력합니다.",
+    "description": "URnetwork's browser extension, in its popup or in a small panel beside a field of a web page. In place of the logins."
+  },
+  "browser_fill_paired": {
+    "message": "Burner가 여기에서 로그인 정보를 입력합니다. 매번 이 컴퓨터의 잠금 해제를 요청합니다.",
+    "description": "URnetwork's browser extension, in its popup or in a small panel beside a field of a web page. The browser is connected to Burner."
+  },
+  "browser_fill_passkey_elsewhere": {
+    "message": "다른 곳에 저장",
+    "description": "URnetwork's browser extension, in its popup or in a small panel beside a field of a web page. A site wants to save a passkey. This button hands the question to the browser itself."
+  },
+  "browser_fill_passkey_held": {
+    "message": "Burner에 이 계정의 패스키가 이미 있습니다.",
+    "description": "URnetwork's browser extension, in its popup or in a small panel beside a field of a web page. A site asked to save a passkey and says that one that Burner holds is registered."
+  },
+  "browser_fill_passkey_other": {
+    "message": "다른 패스키 사용",
+    "description": "URnetwork's browser extension, in its popup or in a small panel beside a field of a web page. A site asks for a passkey and Burner has one. This button hands the question to the browser itself."
+  },
+  "browser_fill_passkey_save": {
+    "message": "Burner에 저장",
+    "description": "URnetwork's browser extension, in its popup or in a small panel beside a field of a web page. A site wants to save a passkey. This button keeps it in Burner."
+  },
+  "browser_fill_restart": {
+    "message": "이 브라우저를 닫았다가 다시 열면 Burner를 사용할 수 있습니다.",
+    "description": "URnetwork's browser extension, in its popup or in a small panel beside a field of a web page. The person just allowed the extension to talk to the URnetwork app, and the browser gives that to it at its next start only."
+  },
+  "browser_fill_unlock_waits": {
+    "message": "계속하려면 이 컴퓨터의 잠금을 해제하세요.",
+    "description": "URnetwork's browser extension, in its popup or in a small panel beside a field of a web page. The app or the system asks for the computer's own unlock now: Windows Hello, Touch ID or the account's password."
+  },
+  "browser_fill_ur_stopped": {
+    "message": "이 컴퓨터에서 URnetwork가 응답하지 않습니다. 열고 다시 시도하세요.",
+    "description": "URnetwork's browser extension, in its popup or in a small panel beside a field of a web page. The app or the ur program doesn't run."
+  },
+  "burner_attach_missing": {
+    "message": "첨부되지 않음",
+    "description": "Writing an email in the Burner tab (B12 in DESIGN-UI.md), in the five-tab app. Burner, a product name, is the app's private email and password manager. The second line of a file's row, under its name, with a Remove button at its end: the person chose this file, and the app closed before it was copied into the message, so it is not part of it."
+  },
+  "burner_attach_missing_help": {
+    "message": "보내려면 첨부되지 않은 파일을 삭제하거나 다시 첨부하세요.",
+    "description": "Writing an email in the Burner tab (B12 in DESIGN-UI.md), in the five-tab app. Burner, a product name, is the app's private email and password manager. A line beside the Send button, which is off while one or more files of the email say burner_attach_missing: what the person does so the email can be sent."
+  },
+  "burner_category_passkey": {
+    "message": "패스키",
+    "description": "Burner categories (B6 in DESIGN-UI.md). The label or status reads Passkey"
+  },
+  "burner_provider_create_passkey": {
+    "message": "{site}용 패스키 만들기",
+    "description": "Draft for Android Burner password and passkey provider. The person is registering a passkey with a verified website."
+  },
+  "burner_provider_get_passkey": {
+    "message": "{site}용 패스키 선택",
+    "description": "Draft for Android Burner password and passkey provider. The person is signing in to a verified website."
+  },
+  "cancel": {
+    "message": "취소",
+    "description": "Call to action"
+  },
   "checking_payment": {
     "message": "결제 확인 중",
     "description": "Call to action"
@@ -251,6 +399,10 @@
     "message": "다른 확장 프로그램이 이 브라우저의 WebRTC 설정을 제어하고 있어 웹사이트가 여전히 WebRTC를 통해 실제 IP 주소를 볼 수 있습니다. URnetwork가 이를 숨길 수 있도록 해당 확장 프로그램을 끄세요.",
     "description": "Browser extension popup, under the button while connected, when another extension holds the browser's WebRTC setting at a value that lets WebRTC skip URnetwork's proxy, so websites can read the user's real IP address. Turning the other extension off is done in the browser's extension settings. Keep URnetwork and WebRTC as is."
   },
+  "feedback_sending": {
+    "message": "보내는 중…",
+    "description": "Feedback screen: label of the Send button while the feedback is being sent."
+  },
   "forgot_password": {
     "message": "비밀번호를 잊으셨나요?",
     "description": "Forgot your password?"
@@ -311,6 +463,10 @@
     "message": "오픈 소스 소프트웨어",
     "description": "Licenses screen: section header for the open source libraries and fonts"
   },
+  "loading": {
+    "message": "로딩 중...",
+    "description": "Used in ContentView.swift."
+  },
   "login_verify_header": {
     "message": "메일을 확인해주세요",
     "description": "Header for verify screen"
@@ -334,6 +490,14 @@
   "mock_location_waiting_for_provider": {
     "message": "제공업체 위치를 기다리는 중",
     "description": "Status shown while the mock location feature waits for a connected provider's location to become known."
+  },
+  "models_changed": {
+    "message": "이 모델이 변경되었습니다. 확인하고 다시 선택하세요.",
+    "description": "The model picker and its pages (T4, T47 and T48 in DESIGN-UI.md), where a person chooses the AI model for a type of task: after a press that was not carried out, because what the model costs or where it runs had changed since it was shown."
+  },
+  "models_unread": {
+    "message": "모델을 읽을 수 없습니다.",
+    "description": "The model picker and its pages (T4, T47 and T48 in DESIGN-UI.md), where a person chooses the AI model for a type of task: in place of the list of models, which couldn't be read. A Retry button is beside it."
   },
   "network_name_label": {
     "message": "네트워크 이름",
@@ -382,6 +546,14 @@
   "offer_terms_first_year": {
     "message": "{days}일 무료, 첫해 {offer_price}, 이후 {regular_price}/년. 언제든 취소 가능.",
     "description": "Plan picker with the welcome offer: the terms line under the button (trial, discounted first year, renewal price)."
+  },
+  "only_device_hosted": {
+    "message": "이 기기를 잃어버리면 이 계정에서 Burner와 Bot을 다시 사용할 수 없습니다. 복구 코드를 만드세요.",
+    "description": "The page that sets up Burner, Bot and Storage on the first device of an account, in every app. Burner is a product's name, its email and password manager; Bot is a product's name, its coding agents. A warning, after Later, and on top of the Burner and Storage screens while the person has one device and no recovery code. A recovery code is 12 words to write down."
+  },
+  "only_device_store_browser": {
+    "message": "이 기기를 잃어버리거나 이 사이트의 데이터를 지우면 기기의 메일과 세션이 사라집니다.",
+    "description": "On the free plan, the line on top of Burner and Storage, and what the first set-up ends with: the mail and the sessions (the runs of coding agents) are on this device alone. In a web browser."
   },
   "or": {
     "message": "또는",
@@ -475,6 +647,90 @@
     "message": "아직 구매를 확인하지 못했습니다. 결제를 완료하셨다면 몇 분 안에 플랜이 자동으로 업데이트됩니다. 다시 구매할 필요가 없습니다.",
     "description": "Shown when the post-checkout confirmation poll gives up (2 minutes) without the server confirming the subscription. The purchase is still likely to land later; the background poll and the next launch pick it up. On apple: the delayed phase of PurchaseSuccessView and the MainView snackbar."
   },
+  "recovery_code": {
+    "message": "복구 코드",
+    "description": "The phone apps' page of a device that lost its keys: its secure storage lost them, so what this device kept for the network stays closed. The page offers two ways back: the recovery code, or to start new. Also on the page of a new device that waits to be let in, where the code is the person's own way. The recovery code: 12 words a person wrote down, which open their data when a device lost its keys and let a new device in. Here the label of the field that takes it, the title of the page that makes one, and that page's row in Settings."
+  },
+  "recovery_code_active": {
+    "message": "복구 코드가 활성화되었습니다.",
+    "description": "The page that sets up Burner, Bot and Storage on the first device of an account, in every app. Burner is a product's name, its email and password manager; Bot is a product's name, its coding agents. At the end: the recovery code, 12 words that the person wrote down, counts from now on."
+  },
+  "recovery_code_active_unknown": {
+    "message": "이 코드가 활성화되었는지 아직 알 수 없습니다. 이 페이지에서 확인될 때까지 이 단어들을 보관하세요.",
+    "description": "The page that sets up Burner, Bot and Storage on the first device of an account, in every app. Burner is a product's name, its email and password manager; Bot is a product's name, its coding agents. Over the 12 words, which stay on the page: the app doesn't know yet whether they count, since it has no answer."
+  },
+  "recovery_code_checksum": {
+    "message": "이 단어들은 올바른 복구 코드가 아닙니다. 각 단어와 순서를 확인하세요.",
+    "description": "The phone apps' page of a device that lost its keys: its secure storage lost them, so what this device kept for the network stays closed. The page offers two ways back: the recovery code, or to start new. Also on the page of a new device that waits to be let in, where the code is the person's own way. Under the field for the recovery code: every word is on the list, but together they are no code, as when two are swapped."
+  },
+  "recovery_code_create": {
+    "message": "복구 코드 만들기",
+    "description": "The page that sets up Burner, Bot and Storage on the first device of an account, in every app. Burner is a product's name, its email and password manager; Bot is a product's name, its coding agents. A button: makes a recovery code, 12 words that the page then shows."
+  },
+  "recovery_code_create_new": {
+    "message": "새 코드 만들기",
+    "description": "The page that makes a recovery code, 12 words that get a person back into Burner and Bot, in every app. Burner is a product's name, its email and password manager; Bot is a product's name, its coding agents. The button that makes a new code, where there is one already or the last one didn't come into force."
+  },
+  "recovery_code_free_plan": {
+    "message": "이 기기가 키를 잃으면 이 12개 단어로 기기의 메일과 세션을 열 수 있습니다. 기기 자체를 잃어버리면 되찾을 수 없습니다.",
+    "description": "The page that makes a recovery code, 12 words to write down, on the free plan. Its keys are what the device opens its own data with; they can be lost while the device is still there."
+  },
+  "recovery_code_leave": {
+    "message": "이 코드를 활성화하지 않고 나갈까요?",
+    "description": "The page that makes a recovery code, 12 words that get a person back into Burner and Bot, in every app. Burner is a product's name, its email and password manager; Bot is a product's name, its coding agents. A question, when the person goes back while the 12 words of a new code are shown and the code isn't in force. The buttons under it are \"Stay\" and \"Leave\"."
+  },
+  "recovery_code_leave_words": {
+    "message": "이 단어들은 쓸 수 없게 됩니다.",
+    "description": "The page that makes a recovery code, 12 words that get a person back into Burner and Bot, in every app. Burner is a product's name, its email and password manager; Bot is a product's name, its coding agents. Under the question \"Leave without turning this code on?\": the 12 words on this page then never work."
+  },
+  "recovery_code_length": {
+    "message": "복구 코드는 12개의 단어로 되어 있습니다.",
+    "description": "The phone apps' page of a device that lost its keys: its secure storage lost them, so what this device kept for the network stays closed. The page offers two ways back: the recovery code, or to start new. Also on the page of a new device that waits to be let in, where the code is the person's own way. Under the field for the recovery code, when what was typed has fewer or more words."
+  },
+  "recovery_code_made": {
+    "message": "생성일: {date}",
+    "description": "Settings, under the row \"Recovery code\" (recovery_code), and on the page it opens: when the person made the recovery code that counts now, the 12 words they wrote down. {date} is that date, already formatted by the app (\"Oct 29, 2026\"), inserted as is, so no case ending or preposition can attach to it. Not shown while the date isn't known."
+  },
+  "recovery_code_needs_admin": {
+    "message": "다른 관리자가 이 코드를 승인해야 합니다. 그때까지는 활성화되지 않습니다.",
+    "description": "The page that sets up Burner, Bot and Storage on the first device of an account, in every app. Burner is a product's name, its email and password manager; Bot is a product's name, its coding agents. In a team with several admins: the new recovery code counts only once another one of them approved it."
+  },
+  "recovery_code_not_active": {
+    "message": "이 코드는 활성화되지 않았습니다. 새로 만드세요.",
+    "description": "The page that sets up Burner, Bot and Storage on the first device of an account, in every app. Burner is a product's name, its email and password manager; Bot is a product's name, its coding agents. At the end: the 12 words that were just shown don't count. Under it a button makes a new code."
+  },
+  "recovery_code_not_yours": {
+    "message": "활성 상태인 내 복구 코드가 아닙니다.",
+    "description": "The page of a signed-in device that is not in its network yet: another device has to let it in, which is to approve it and not to open a door. The recovery code is 12 words the person wrote down. Under the field: a real code, but not the one that is in effect for this person."
+  },
+  "recovery_code_old_stays": {
+    "message": "이전 코드는 계속 활성화되어 있습니다.",
+    "description": "The page that makes a recovery code, 12 words that get a person back into Burner and Bot, in every app. Burner is a product's name, its email and password manager; Bot is a product's name, its coding agents. After \"These words won't work.\", or after \"This code isn't active. Create a new one.\": the code the person had before stays in force."
+  },
+  "recovery_code_old_until": {
+    "message": "이 코드가 활성화될 때까지 이전 코드를 쓸 수 있습니다.",
+    "description": "The page that makes a recovery code, 12 words that get a person back into Burner and Bot, in every app. Burner is a product's name, its email and password manager; Bot is a product's name, its coding agents. Under the 12 words of a new code, or under the line that this code isn't in force yet, when the person has an older code. \"This one\" is the new code."
+  },
+  "recovery_code_three_days": {
+    "message": "두 번째 기기가 있으면 바로 다시 사용할 수 있습니다. 단어만으로는 3일이 걸립니다.",
+    "description": "The page that shows the 12 words of a recovery code to write down, and an export of the storage. Burner is an email and password manager, Bot has the coding agents. What helps a person whose device is gone to open both again on a new device: another device of theirs, which approves the new one at once, or these words, after a wait of three days."
+  },
+  "recovery_code_use": {
+    "message": "복구 코드 사용",
+    "description": "The page of a signed-in device that is not in its network yet: another device has to let it in, which is to approve it and not to open a door. The recovery code is 12 words the person wrote down. A button that opens the field for the code."
+  },
+  "recovery_code_waits": {
+    "message": "먼저 소유자나 관리자가 내 코드를 승인해야 합니다. 그때까지는 활성화되지 않습니다.",
+    "description": "The page that makes a recovery code, 12 words that get a person back into Burner and Bot, in every app. Burner is a product's name, its email and password manager; Bot is a product's name, its coding agents. In a team, for a person who isn't an Owner or admin and holds rights by one of the team's own roles. The new code counts only once an Owner or admin approved it. With an older code, recovery_code_old_until stands under it."
+  },
+  "recovery_code_waits_replace": {
+    "message": "새 코드를 만들면 대기 중인 코드는 절대 활성화되지 않습니다.",
+    "description": "The page that makes a recovery code, 12 words that get a person back into Burner and Bot, in every app. Burner is a product's name, its email and password manager; Bot is a product's name, its coding agents. In a team, for a person who isn't an Owner or admin and holds rights by one of the team's own roles. The page is opened again while the code waits; beside the button recovery_code_create_new."
+  },
+  "recovery_code_word": {
+    "message": "{position}번째 단어가 목록에 없습니다. 철자를 확인하세요.",
+    "description": "The phone apps' page of a device that lost its keys: its secure storage lost them, so what this device kept for the network stays closed. The page offers two ways back: the recovery code, or to start new. Also on the page of a new device that waits to be let in, where the code is the person's own way. Under the field for the recovery code, whose words come from a fixed list. {position} is the place of the word that isn't on it, from 1 to 12; the word itself is never shown."
+  },
   "regions": {
     "message": "지역",
     "description": "Provider list group title for regions"
@@ -511,6 +767,70 @@
     "message": "활성 세션이 너무 많습니다. 이 계정에 로그인된 기기에서 계정 > 세션으로 이동해 더 이상 사용하지 않는 세션에서 로그아웃한 후 다시 시도하세요.",
     "description": "Sign-in screens, the browser extension's code sign-in among them: a sign-in, or a sign-in with a code, was refused because the account holds its cap of active sessions (the sdk's SessionErrorCodeLimitReached). This device is not signed in, so the line sends the user to a device that is. Nothing was signed out. 'Account' and 'Sessions' are the names of those screens; keep them as the app names them."
   },
+  "set_up_action": {
+    "message": "설정",
+    "description": "The page that sets up Burner, Bot and Storage on the first device of an account, in every app. Burner is a product's name, its email and password manager; Bot is a product's name, its coding agents. The button that begins it."
+  },
+  "set_up_error_failed": {
+    "message": "Burner와 Bot을 설정하지 못했습니다. 다시 시도하세요.",
+    "description": "The page that sets up Burner, Bot and Storage on the first device of an account, in every app. Burner is a product's name, its email and password manager; Bot is a product's name, its coding agents. The set-up was refused, and nothing changed."
+  },
+  "set_up_error_presence": {
+    "message": "본인인지 확인하지 못했습니다. 다시 시도하세요.",
+    "description": "The page that sets up Burner, Bot and Storage on the first device of an account, in every app. Burner is a product's name, its email and password manager; Bot is a product's name, its coding agents. The device asked for a fingerprint, a face or the screen lock, and it failed or was closed."
+  },
+  "set_up_error_sign_in": {
+    "message": "Burner와 Bot을 설정하려면 다시 로그인하세요.",
+    "description": "The page that sets up Burner, Bot and Storage on the first device of an account, in every app. Burner is a product's name, its email and password manager; Bot is a product's name, its coding agents. This device's sign-in is of an older kind, which can't set up. The person signs out and in again."
+  },
+  "set_up_free_plan_browser": {
+    "message": "사용 중인 플랜에서는 메일과 세션이 기기마다 따로 저장됩니다. 기기 간에 공유되지 않습니다. 이 기기를 잃어버리거나 이 사이트의 데이터를 지우면 사라집니다.",
+    "description": "The page that sets up Burner, Bot and Storage on the first device of an account, on a plan whose storage is on the devices themselves, which the free plan and Pro are. The plan has no name in it, since the text is for both. In a web browser."
+  },
+  "set_up_intro": {
+    "message": "이 기기에서 메일, 비밀번호, Bot 세션의 키를 만듭니다. URnetwork는 이를 읽거나 복원할 수 없습니다.",
+    "description": "The page that sets up Burner, Bot and Storage on the first device of an account, in every app. Burner is a product's name, its email and password manager; Bot is a product's name, its coding agents. Its first words, over the button Set up. The keys are cryptographic keys, made on this device and kept there. Bot sessions are the conversations with coding agents."
+  },
+  "set_up_later": {
+    "message": "나중에",
+    "description": "The page that sets up Burner, Bot and Storage on the first device of an account, in every app. Burner is a product's name, its email and password manager; Bot is a product's name, its coding agents. Beside \"I wrote it down\", under the 12 words of a recovery code: sets up without the code, which can be made later."
+  },
+  "set_up_later_text": {
+    "message": "모든 기기에서 접근할 수 없게 되면 이 단어 없이는 아무것도 복구할 수 없습니다.",
+    "description": "The page that sets up Burner, Bot and Storage on the first device of an account, in every app. Burner is a product's name, its email and password manager; Bot is a product's name, its coding agents. After \"Later\" was pressed beside \"I wrote them down\", under the 12 words of a new recovery code, over the buttons \"Back\" and \"Continue without them\": what going on without the words costs. \"These words\" are the 12 words shown on the same page."
+  },
+  "set_up_not_yours": {
+    "message": "내 기기가 아닌가요? 아무것도 승인하지 말고 비밀번호를 변경하세요.",
+    "description": "The page that sets up Burner, Bot and Storage on the first device of an account, in every app. Burner is a product's name, its email and password manager; Bot is a product's name, its coding agents. Under the name of the device that was first. If the person doesn't know that device, somebody else may be signed in to their account. To approve is to let a device or a request in."
+  },
+  "set_up_other_first": {
+    "message": "다른 내 기기가 먼저 시작했습니다.",
+    "description": "The page that sets up Burner, Bot and Storage on the first device of an account, in every app. Burner is a product's name, its email and password manager; Bot is a product's name, its coding agents. Two devices of the same person were set up at the same time, and the other one was sooner. So this one isn't the first device."
+  },
+  "set_up_owner_first": {
+    "message": "먼저 소유자가 Burner와 Bot을 설정해야 합니다.",
+    "description": "The page that sets up Burner, Bot and Storage on the first device of an account, in every app. Burner is a product's name, its email and password manager; Bot is a product's name, its coding agents. In a team, to a member who isn't an Owner, before anybody set it up. Owner is a role in the team."
+  },
+  "set_up_started_by": {
+    "message": "시작한 기기: {device}.",
+    "description": "The page that sets up Burner, Bot and Storage on the first device of an account, in every app. Burner is a product's name, its email and password manager; Bot is a product's name, its coding agents. Under \"Another of your devices started first.\" {device} is the name of that device, such as Pixel 9."
+  },
+  "set_up_title": {
+    "message": "Burner 및 Bot 설정",
+    "description": "The page that sets up Burner, Bot and Storage on the first device of an account, in every app. Burner is a product's name, its email and password manager; Bot is a product's name, its coding agents. Its title, and the line on the Burner, Bot and Storage screens until it is done, over a button Set up."
+  },
+  "set_up_without_words": {
+    "message": "단어 없이 계속",
+    "description": "The page that sets up Burner, Bot and Storage on the first device of an account, in every app. Burner is a product's name, its email and password manager; Bot is a product's name, its coding agents. The button that sets everything up without the 12 words of a recovery code, under set_up_later_text, beside \"Back\". \"Them\" are the words."
+  },
+  "set_up_words": {
+    "message": "이 단어 12개를 적어 안전하게 보관하세요. 한 번만 표시됩니다.",
+    "description": "The page that sets up Burner, Bot and Storage on the first device of an account, in every app. Burner is a product's name, its email and password manager; Bot is a product's name, its coding agents. Over the 12 words of the person's new recovery code, which are drawn under it. 12 is the number of words."
+  },
+  "set_up_wrote_down": {
+    "message": "적었습니다",
+    "description": "The page that sets up Burner, Bot and Storage on the first device of an account, in every app. Burner is a product's name, its email and password manager; Bot is a product's name, its coding agents. The button under the 12 words of a new recovery code: the person says that they wrote the words down."
+  },
   "settings_data_plan_alerts": {
     "message": "데이터 및 플랜 알림",
     "description": "Settings switch (on by default) for the local notifications about data and the plan: today's free data nearly used, and a year of Pro about to end. It controls only the notifications, not the in-app banners. Same words as the Android notification channel (notification_channel_data_plan_alerts)."
@@ -518,6 +838,10 @@
   "settings_data_plan_alerts_description": {
     "message": "오늘의 무료 데이터가 거의 소진되었거나 Pro 1년 이용 기간이 곧 끝날 때 알려 줍니다.",
     "description": "Under the Data and plan alerts switch (settings_data_plan_alerts) in Settings: what the notifications are. The switch controls only the notifications; the banners show either way. Keep Pro as is."
+  },
+  "sidecar_state_no_answer": {
+    "message": "서버가 응답하지 않았습니다. 자동으로 다시 시도합니다.",
+    "description": "Why Burner, Bot, Storage or Support can't open on this device yet: the device has a network, but URnetwork's server gave no answer while this device was being set up. The app asks again by itself, and the page has a Retry button beside it for somebody who doesn't want to wait. The server is one of ours, not a mail or web server of the person's."
   },
   "sign_in": {
     "message": "로그인",
@@ -559,6 +883,14 @@
     "message": "완전히 비공개 및 익명으로 유지하세요",
     "description": "Used as a headline in the Initial Auth carousel."
   },
+  "support_form_goes_to": {
+    "message": "이 메시지는 이 기기에서 실패한 항목과 함께 URnetwork 팀에 전달됩니다. 답장은 여기에 표시되지 않습니다. 답변을 받으려면 support@ur.io로 이메일을 보내세요.",
+    "description": "The Support page while Burner and Bot can't start on this device: a line above the Send button of a plain message field. The page shows, below this line, exactly what goes along with the message: a short code for what failed and the app's version. Nobody answers in the app: the message is only stored for the team. support@ur.io is an address, to be kept as it is."
+  },
+  "support_form_offline": {
+    "message": "오프라인입니다. 메시지는 보낼 때까지 여기에 남아 있습니다.",
+    "description": "The Support page while Burner and Bot can't start on this device: the device has no network, so the Send button is off. What the person typed stays in the field, and nothing is sent later without a press of the button."
+  },
   "switch_account": {
     "message": "계정 전환",
     "description": "Call to action"
@@ -566,6 +898,10 @@
   "sync_device_location_with_provider": {
     "message": "기기 위치를 제공업체와 동기화",
     "description": "Toggle that makes the device (or browser, on the extension) report a connected provider's location instead of the real location. The provider used is the most stable (longest-connected) one."
+  },
+  "team_wait_gone": {
+    "message": "이 기기는 더 이상 대기 중이 아닙니다.",
+    "description": "Team waiting for approval (TM3): the device whose request is open no longer waits. Someone may have approved it elsewhere."
   },
   "terms_checkbox": {
     "message": "URnetwork의 {terms_start}이용 약관{terms_end} 및 {privacy_start}개인정보 보호정책{privacy_end}에 동의합니다",
@@ -578,6 +914,50 @@
   "trial_used_account_note": {
     "message": "이 계정으로 이미 무료 체험을 사용했습니다.",
     "description": "Small line on the plan screen, in place of the free trial, once the account had its free trial."
+  },
+  "unlock_changed": {
+    "message": "잠금 해제를 요청하는 동안 이 로그인 정보가 변경되어 아무것도 표시하지 않았습니다. 다시 시도하세요.",
+    "description": "Burner on Windows, Linux and the Mac (DESIGN-UI.md B6, B8). A line under a saved login, in the place of what the person asked to see: its password, one-time code or notes, which are shown only after the computer's own unlock (Windows Hello, Touch ID or the account's password). Nothing was shown. The login's site, account or address was changed while the prompt was open, so it was not the login the person had allowed (UNLOCK_CHANGED)."
+  },
+  "unlock_failed": {
+    "message": "시스템의 잠금 해제 창에 오류가 발생하여 아무것도 표시하지 않았습니다. 다시 시도하세요.",
+    "description": "Burner on Windows, Linux and the Mac (DESIGN-UI.md B6, B8). A line under a saved login, in the place of what the person asked to see: its password, one-time code or notes, which are shown only after the computer's own unlock (Windows Hello, Touch ID or the account's password). Nothing was shown. The system's prompt could not open or ended in an error of its own (UNLOCK_FAILED)."
+  },
+  "unlock_never_asks": {
+    "message": "이 컴퓨터는 사용자에게 묻지 않고 허용하도록 설정되어 있어 아무것도 표시하지 않았습니다. 관리자가 변경할 수 있습니다.",
+    "description": "Burner on Windows, Linux and the Mac (DESIGN-UI.md B6, B8). A line under a saved login, in the place of what the person asked to see: its password, one-time code or notes, which are shown only after the computer's own unlock (Windows Hello, Touch ID or the account's password). Nothing was shown. Linux: the computer's own rules say yes to such requests without asking anyone, which proves nothing, so URnetwork refuses (UNLOCK_NEVER_ASKS)."
+  },
+  "unlock_no_agent": {
+    "message": "이 데스크톱에는 비밀번호를 물을 수 있는 기능이 없습니다. 터미널에서 로그인 정보의 이름을 붙여 ur burner password를 실행하세요.",
+    "description": "Burner on Windows, Linux and the Mac (DESIGN-UI.md B6, B8). A line under a saved login, in the place of what the person asked to see: its password, one-time code or notes, which are shown only after the computer's own unlock (Windows Hello, Touch ID or the account's password). Nothing was shown. Linux: nothing in this desktop session shows the system's password prompts (no polkit agent). The command `ur burner password`, typed in a terminal with the login's name, asks there. Keep the words `ur burner password` as they are (UNLOCK_NO_AGENT)."
+  },
+  "unlock_no_display": {
+    "message": "여기에는 잠금 해제를 요청할 화면이 없습니다. 컴퓨터에서 직접 로그인한 다음 다시 시도하세요.",
+    "description": "Burner on Windows, Linux and the Mac (DESIGN-UI.md B6, B8). A line under a saved login, in the place of what the person asked to see: its password, one-time code or notes, which are shown only after the computer's own unlock (Windows Hello, Touch ID or the account's password). Nothing was shown. ur runs where nobody could see a prompt: started over a remote terminal, as a service, or with the screen locked (UNLOCK_NO_DISPLAY)."
+  },
+  "unlock_not_installed": {
+    "message": "표시하려면 사용 중인 시스템용 URnetwork 패키지가 필요합니다. 비밀번호를 묻는 부분이 함께 설치됩니다.",
+    "description": "Burner on Windows, Linux and the Mac (DESIGN-UI.md B6, B8). A line under a saved login, in the place of what the person asked to see: its password, one-time code or notes, which are shown only after the computer's own unlock (Windows Hello, Touch ID or the account's password). Nothing was shown. Linux: URnetwork came as a plain archive, an AppImage or a flatpak. Only its packages for Debian and Ubuntu, Fedora and Arch install the part that asks for the password (UNLOCK_NOT_INSTALLED)."
+  },
+  "unlock_not_set_up": {
+    "message": "이 컴퓨터의 사용자 계정에는 잠금 해제에 쓸 비밀번호가 없습니다. 시스템 설정에서 비밀번호를 설정한 다음 다시 시도하세요.",
+    "description": "Burner on Windows, Linux and the Mac (DESIGN-UI.md B6, B8). A line under a saved login, in the place of what the person asked to see: its password, one-time code or notes, which are shown only after the computer's own unlock (Windows Hello, Touch ID or the account's password). Nothing was shown. The person's account on the computer has no password, so there is nothing to unlock with (UNLOCK_NOT_SET_UP)."
+  },
+  "unlock_other_asked": {
+    "message": "같은 순간에 이 컴퓨터의 다른 프로그램이 저장된 로그인을 요청해서 아무것도 표시하지 않았습니다. 다시 시도하세요.",
+    "description": "Burner on Windows, Linux and the Mac (DESIGN-UI.md B6, B8). A line under a saved login, in the place of what the person asked to see: its password, one-time code or notes, which are shown only after the computer's own unlock (Windows Hello, Touch ID or the account's password). Nothing was shown. Another program on the computer asked for a login at the same moment, so neither got anything (UNLOCK_OTHER_ASKED)."
+  },
+  "unlock_still_open": {
+    "message": "이전 잠금 해제 창이 아직 화면에 있습니다. 창을 닫은 다음 다시 시도하세요.",
+    "description": "Burner on Windows, Linux and the Mac (DESIGN-UI.md B6, B8). A line under a saved login, in the place of what the person asked to see: its password, one-time code or notes, which are shown only after the computer's own unlock (Windows Hello, Touch ID or the account's password). Nothing was shown. The system's prompt of an earlier request is still open, and only the person can close it (UNLOCK_STILL_OPEN)."
+  },
+  "unlock_too_many": {
+    "message": "짧은 시간에 잠금 해제 요청이 너무 많았습니다. 몇 분 기다린 다음 다시 시도하세요.",
+    "description": "Burner on Windows, Linux and the Mac (DESIGN-UI.md B6, B8). A line under a saved login, in the place of what the person asked to see: its password, one-time code or notes, which are shown only after the computer's own unlock (Windows Hello, Touch ID or the account's password). Nothing was shown. Several prompts came within a minute, or the person turned three down, so the computer asks no more for up to five minutes (UNLOCK_TOO_MANY)."
+  },
+  "unlock_unsupported": {
+    "message": "URnetwork는 이 컴퓨터에서 잠금 해제를 요청할 수 없어 여기에 표시할 수 없습니다.",
+    "description": "Burner on Windows, Linux and the Mac (DESIGN-UI.md B6, B8). A line under a saved login, in the place of what the person asked to see: its password, one-time code or notes, which are shown only after the computer's own unlock (Windows Hello, Touch ID or the account's password). Nothing was shown. The computer's system has no unlock that a program can ask for and check (UNLOCK_UNSUPPORTED). Also in the Bot, over the list of sessions and in the list of devices (DESIGN-UI T2, T9): sessions of the person's other devices can't be opened from this computer, for the same reason."
   },
   "use_most_stable_provider": {
     "message": "가장 안정적인 제공업체를 사용합니다",
@@ -606,6 +986,102 @@
   "verify_input_label": {
     "message": "인증 코드",
     "description": "Label for the verification code input field"
+  },
+  "waiting_ask_admin": {
+    "message": "소유자, 관리자 또는 IT 관리자에게 이 기기를 승인해 달라고 요청하세요. 이 번호를 함께 비교하세요:",
+    "description": "The page of a signed-in device that is not in its network yet: another device has to let it in, which is to approve it and not to open a door. The recovery code is 12 words the person wrote down. In a team, above a number of 60 digits. Owner, Admin and IT admin are roles of a team."
+  },
+  "waiting_code_admin": {
+    "message": "코드가 확인되었습니다. 관리자도 이 기기를 승인해야 합니다.",
+    "description": "The page of a signed-in device that is not in its network yet: another device has to let it in, which is to approve it and not to open a door. The recovery code is 12 words the person wrote down. In a team, after the code was entered."
+  },
+  "waiting_code_after": {
+    "message": "복구 코드를 사용하면 {hours}시간 후에 이 기기가 승인됩니다. 그 전까지는 내 다른 기기에서 중지할 수 있습니다. 대기 시간이 끝나면 코드가 다시 필요합니다.",
+    "description": "The page of a signed-in device that is not in its network yet: another device has to let it in, which is to approve it and not to open a door. The recovery code is 12 words the person wrote down. Above the field for the code. The person enters the same code a second time after the wait."
+  },
+  "waiting_code_again": {
+    "message": "완료하려면 복구 코드를 한 번 더 입력하세요.",
+    "description": "The page of a signed-in device that is not in its network yet: another device has to let it in, which is to approve it and not to open a door. The recovery code is 12 words the person wrote down. The wait is over. Above the field for the code."
+  },
+  "waiting_code_counts": {
+    "message": "다른 기기가 중지하지 않으면 이 기기는 {from}에 승인됩니다. 앱은 닫아 두어도 됩니다. 그런 다음 12개 단어를 한 번 더 입력하세요.",
+    "description": "The page of a signed-in device that is not in its network yet: another device has to let it in, which is to approve it and not to open a door. The person entered their recovery code, which is 12 words they wrote down. The server lets the device in by itself on {from}, a date with its time, such as Dec 26, 8:20 PM. The person enters the same 12 words a second time after that, with no end date."
+  },
+  "waiting_code_counts_holder": {
+    "message": "다른 기기가 중지하지 않으면 {from}부터, 저장 공간을 보관하는 기기에서 앱이 열려 있을 때 이 기기가 승인됩니다. 늦어도 {until}까지 그 기기에서 앱을 여세요. 그런 다음 12개 단어를 한 번 더 입력하세요.",
+    "description": "The page of a signed-in device that is not in its network yet: another device has to let it in, which is to approve it and not to open a door. The person entered their recovery code, which is 12 words they wrote down. The network's storage is on another device of the person, and only that device can let this one in, while its app is open. {from} is a date with its time, such as Dec 26, 8:20 PM. {until} is the last day on which it still works, a date alone, such as Dec 30, and that whole day counts. 'Open it' is the app on that other device. The person enters the same 12 words a second time after that, with no end date."
+  },
+  "waiting_code_ended": {
+    "message": "완료되지 않았습니다. 복구 코드를 다시 입력하세요.",
+    "description": "The page of a signed-in device that is not in its network yet: another device has to let it in, which is to approve it and not to open a door. The recovery code is 12 words the person wrote down. The request ran out, or the code was replaced meanwhile. Above the field for the code."
+  },
+  "waiting_code_expired": {
+    "message": "이 요청은 만료되었습니다. 다시 요청하려면 12개 단어를 입력하세요. 3일이 처음부터 다시 시작됩니다.",
+    "description": "The page of a signed-in device that is not in its network yet: another device has to let it in, which is to approve it and not to open a door. The person entered their recovery code, which is 12 words they wrote down. The device wasn't let in within seven days, so the request ended. Above the field for the 12 words, which starts it all again. Only for ur.io in a browser that keeps the network's log itself; every other device shows waiting_code_unanswered."
+  },
+  "waiting_code_now": {
+    "message": "복구 코드로 이 기기를 승인할 수 있습니다.",
+    "description": "The page of a signed-in device that is not in its network yet: another device has to let it in, which is to approve it and not to open a door. The recovery code is 12 words the person wrote down. Above the field for the code, where it counts at once."
+  },
+  "waiting_code_other": {
+    "message": "처음과 같은 코드를 입력하세요.",
+    "description": "The page of a signed-in device that is not in its network yet: another device has to let it in, which is to approve it and not to open a door. The recovery code is 12 words the person wrote down. Under the field, at the second entry: another code than the first one."
+  },
+  "waiting_code_other_network": {
+    "message": "복구 코드가 서버에 표시된 내용과 일치하지 않습니다. 다시 입력하지 말고 이 기기에서 Burner나 Bot을 사용하지 마세요.",
+    "description": "The page of a signed-in device that is not in its network yet: another device has to let it in, which is to approve it and not to open a door. The recovery code is 12 words the person wrote down. A warning: the server may not be the one that the person thinks it is. Nothing can be entered after it. Burner and Bot are product names."
+  },
+  "waiting_code_refused": {
+    "message": "지금은 복구 코드로 이 기기를 승인할 수 없습니다.",
+    "description": "The page of a signed-in device that is not in its network yet: another device has to let it in, which is to approve it and not to open a door. The recovery code is 12 words the person wrote down. Under the field: the network does not take the code at the moment."
+  },
+  "waiting_code_removed": {
+    "message": "이 기기가 네트워크에서 제거되었습니다. 이 기기에서 다시 로그인한 다음 12개 단어를 입력하세요.",
+    "description": "A signed-in device that the person's recovery code, 12 words they wrote down, let into their network. Another device removed it before the words were entered the second time. Every page shows this in place of its content, with a button that signs in again. 'On it' is this same device."
+  },
+  "waiting_code_stopped": {
+    "message": "다른 기기가 이를 중지했습니다. 이 기기는 아직 대기 중입니다.",
+    "description": "The page of a signed-in device that is not in its network yet: another device has to let it in, which is to approve it and not to open a door. The recovery code is 12 words the person wrote down. Another device of the person's refused what the code had asked for."
+  },
+  "waiting_device_not_provable": {
+    "message": "이 기기는 승인할 수 없습니다. 그 기기에서 로그아웃한 후 다시 로그인하세요.",
+    "description": "The page Other devices, on a device that is in its network. A device that waits to be let in, which is to approve it. It is an old device that has no number to compare. \"There\" is on that device."
+  },
+  "waiting_device_says": {
+    "message": "{device}: {message}",
+    "description": "The page Other devices: why a waiting device can't be opened, a sentence of its own ({message}), after the name of the device it is about ({device}). For example: \"Mara’s laptop: This device is no longer waiting.\""
+  },
+  "waiting_for_approval": {
+    "message": "승인 대기 중",
+    "description": "Something waits for a person to approve it. Apple, Windows, Linux: the upgrade sheet, a purchase waiting for approval (Shared/Views/UpgradeSubscriptionSheet.swift). Android: the Support tab, the status of an agent's message that waits for the person's approval before it is sent."
+  },
+  "waiting_let_in": {
+    "message": "이 기기가 승인되었습니다. 설정하는 중…",
+    "description": "The page of a signed-in device that is not in its network yet: another device has to let it in, which is to approve it and not to open a door. The recovery code is 12 words the person wrote down. Another device approved it, and its keys are on their way."
+  },
+  "waiting_line_admin": {
+    "message": "관리자가 이 기기를 승인해야 합니다.",
+    "description": "The page of a signed-in device that is not in its network yet: another device has to let it in, which is to approve it and not to open a door. The recovery code is 12 words the person wrote down. The line on the Burner, Bot and Storage screens of a team, over a button Continue."
+  },
+  "waiting_line_device": {
+    "message": "다른 내 기기에서 이 기기를 승인해야 합니다.",
+    "description": "The page of a signed-in device that is not in its network yet: another device has to let it in, which is to approve it and not to open a door. The recovery code is 12 words the person wrote down. The line on the Burner, Bot and Storage screens, over a button Continue."
+  },
+  "waiting_no_number": {
+    "message": "연결되면 번호가 표시됩니다.",
+    "description": "The page of a signed-in device that is not in its network yet: another device has to let it in, which is to approve it and not to open a door. The recovery code is 12 words the person wrote down. In place of the number that the person compares, while there is no connection."
+  },
+  "waiting_nobody": {
+    "message": "이 기기를 승인할 수 있는 대상이 없습니다. 로그인된 다른 기기도, 복구 코드도 없습니다. 앱의 나머지 기능은 이전과 같이 작동합니다.",
+    "description": "The page of a signed-in device that is not in its network yet: another device has to let it in, which is to approve it and not to open a door. The recovery code is 12 words the person wrote down. In place of the number. The rest of the app is the VPN, earnings and payments."
+  },
+  "waiting_or_ur": {
+    "message": "또는 ur이 있는 컴퓨터에서 실행하세요:",
+    "description": "The page of a signed-in device that is not in its network yet: another device has to let it in, which is to approve it and not to open a door. The recovery code is 12 words the person wrote down. Under the number, above a command to copy. ur is the name of the command-line program, always in lower case."
+  },
+  "waiting_where": {
+    "message": "Burner가 열리는 기기에서 {settings}, {devices}(으)로 이동해 이 기기를 선택하세요. 이 번호가 표시될 때만 승인하세요:",
+    "description": "The page of a signed-in device that is not in its network yet: another device has to let it in, which is to approve it and not to open a door. The recovery code is 12 words the person wrote down. Above a number of 60 digits. {settings} and {devices} are the names of the two pages as the app shows them. Burner is a product name."
   },
   "welcome_offer_eyebrow": {
     "message": "웰컴 오퍼",
