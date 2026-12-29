@@ -147,9 +147,12 @@ const LicenseRow: React.FC<{
 			type="button"
 			onClick={() => onSelect(licenseKey(license))}
 			aria-current={selected ? "true" : undefined}
-			className="w-full text-left flex flex-col gap-0.5 px-3 py-2 cursor-pointer border-0 transition-colors hover:bg-[var(--color-surface-3)]"
+			className="w-full text-left flex flex-col gap-0.5 ps-[9px] pe-3 py-2 cursor-pointer border-0 transition-colors hover:bg-[var(--color-surface-3)] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[var(--ur-color-focus)]"
 			style={{
 				background: selected ? "var(--color-surface-3)" : "transparent",
+				// the fill alone is one step off the list's; every row keeps the
+				// bar's room, so the words don't move
+				borderInlineStart: `3px solid ${selected ? "var(--ur-color-blue-light)" : "transparent"}`,
 				color: "inherit",
 				font: "inherit",
 			}}

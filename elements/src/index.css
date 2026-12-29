@@ -50,6 +50,8 @@ html {
 	--ur-color-coral: #ff6c58;
 	--ur-color-yellow-light: #eff7bb;
 	--ur-color-maroon: #421006;
+	/* the ring of the keyboard's focus, on the dark surfaces */
+	--ur-color-focus: var(--ur-color-blue-light);
 	--ur-color-gray: #b7b7b7;
 	--ur-color-gray-dark: #909090;
 	--ur-color-border: color-mix(

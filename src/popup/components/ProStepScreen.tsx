@@ -18,16 +18,17 @@ import type { HostedProxiesView } from "@/utils/hosted-proxies";
 import { Screen } from "./Screen";
 
 // The Pro step (utils/hosted-proxies.ts): one screen between a sign-in and
-// Connect, and the same one for a user who is signed in. It is a state and no
-// error. It sells with one button, which opens ur.io in a tab; there is no
-// price, trial length or date in it that the server did not send, and no card
-// field. While a purchase is waited for it has no such button, and from the start
-// a link that brings it back: "I haven't paid".
+// Connect, and the same one for a user who is signed in. It is an offer and no
+// error: what UR Pro gives comes first, and one plain line says that URnetwork is
+// off in this browser where the extension took its proxy off. It sells with one
+// button, "Get UR Pro" for everyone, which opens ur.io in a tab; a trial is said
+// in the terms above it. There is no price, trial length or date in it that the
+// server did not send, and no card field. While a purchase is waited for it has
+// no such button, and from the start a link that brings it back: "I haven't paid".
 //
 // The welcome offer is the one every app shows, in the same words and order: the
-// offer, the first year's price and what follows it, when the offer ends as a
-// date and time with no countdown, and the button. Without an offer none of it
-// is there.
+// offer, the first year's price and what follows it, and when the offer ends as a
+// date and time with no countdown. Without an offer none of it is there.
 
 type Props = {
 	view: HostedProxiesView;
@@ -90,6 +91,12 @@ const OfferTerms: React.FC<{ offer: ProOffer | null }> = ({ offer }) => {
 				</div>
 			)}
 			<p className="pro-step-price">{terms}</p>
+			{/* each card and each account gets one free trial */}
+			{offer !== null && offer.noteKey !== "" && (
+				<p className="pro-step-note" data-testid="pro-step-trial-note">
+					{getMessage(offer.noteKey)}
+				</p>
+			)}
 			{offer !== null && 0 < offer.offerEndTime && (
 				<p data-testid="pro-step-offer-end">
 					{fillPlaceholders(getMessage("offer_available_until"), { date: offerEnd(offer) })}
@@ -130,15 +137,15 @@ export const ProStepScreen: React.FC<Props> = ({ view, onPay, onNotPaid, onNotNo
 						<h1 id="pro-step-title" ref={heading} tabIndex={-1}>
 							{title}
 						</h1>
-						{ended && <p data-testid="pro-required-direct">{getMessage("extension_traffic_direct_now")}</p>}
 						{body !== "" && <p>{body}</p>}
+						{ended && <p data-testid="pro-required-direct">{getMessage("extension_traffic_direct_now")}</p>}
 					</div>
 
 					{step.sells && (
 						<>
 							<OfferTerms offer={offer} />
 							<UrButton fullWidth onClick={() => onPay(false)}>
-								<UrText>{offer ? withPercent(offer.buttonKey, offer) : getMessage("get_pro")}</UrText>
+								<UrText>{getMessage("become_supporter")}</UrText>
 							</UrButton>
 							{networkName !== "" && (
 								<p className="pro-step-note">

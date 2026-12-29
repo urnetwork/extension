@@ -25,12 +25,12 @@ export class LocationListItem extends LitElement {
 		const color = this.locationKey ? getColorHex(this.locationKey) : "#000000";
 
 		return html`
-			<div class="location-list-item" @click=${this.onClick}>
-				<div class="leading-list-item-content">
+			<button type="button" class="location-list-item" @click=${this.onClick}>
+				<span class="leading-list-item-content">
 					<!-- color circle -->
-					<div class="color-circle" style="background-color: ${color}"></div>
+					<span class="color-circle" style="background-color: ${color}"></span>
 
-					<div class="location-text-content">
+					<span class="location-text-content">
 						<ur-text variant="body">${this.name}</ur-text>
 						${this.providerCount > 0
 							? html`
@@ -40,10 +40,10 @@ export class LocationListItem extends LitElement {
 									</ur-text>
 								`
 							: null}
-					</div>
-				</div>
+					</span>
+				</span>
 
-				<div class="trailing-list-item-content">
+				<span class="trailing-list-item-content">
 					${this.unstable
 						? html`
 								<ur-icon-network-instability
@@ -59,8 +59,8 @@ export class LocationListItem extends LitElement {
 								></ur-icon-privacy>
 							`
 						: null}
-				</div>
-			</div>
+				</span>
+			</button>
 		`;
 	}
 }

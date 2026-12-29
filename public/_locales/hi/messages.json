@@ -27,6 +27,10 @@
     "message": "वापस",
     "description": "\tButton text for going back to the previous screen."
   },
+  "become_supporter": {
+    "message": "UR Pro प्राप्त करें",
+    "description": "The button that gets UR Pro: the Android settings, and the browser extension's screen that offers it. Keep UR Pro as it is."
+  },
   "best_available_provider": {
     "message": "सर्वश्रेष्ठ उपलब्ध प्रदाता",
     "description": "VPN providers list option to select the best available provider"
@@ -140,8 +144,12 @@
     "description": "Browser extension popup, out-of-balance alert for a Pro account at its plan's data, while the extension holds the browser's traffic: ur.io's data packs (the Buy data button) can't load through URnetwork until the user disconnects, and nothing disconnects for them. Disconnect is the button above this line; name it by its own label (the disconnect key). The free plan's counterpart is insufficient_balance_disconnect_first."
   },
   "extension_grace": {
-    "message": "ब्राउज़र एक्सटेंशन Pro में जा रहा है। आपका एक्सटेंशन {date} तक काम करेगा।",
-    "description": "What ur.io and the browser extension say to an account without Pro that keeps using the extension for a while: the extension is becoming a Pro feature, and it works for this account until {date}. Get Pro is the button beside it. {date} is the date the server sent, formatted in the reader's language; the text never names a date of its own. Keep Pro as it is."
+    "message": "आपका ब्राउज़र एक्सटेंशन {date} तक काम करेगा। UR Pro के साथ इसे आगे भी इस्तेमाल करें।",
+    "description": "What ur.io and the browser extension say to an account without Pro that keeps using the extension for a while: it works for this account until {date}, and UR Pro keeps it. The button beside it gets Pro. {date} is the date the server sent, formatted in the reader's language; the text never names a date of its own. Keep UR Pro as it is."
+  },
+  "extension_icon_get_ur_pro": {
+    "message": "इस ब्राउज़र को कनेक्ट करने के लिए UR Pro लें",
+    "description": "Browser extension, the hover text of its toolbar icon while the icon has a badge because the extension took its proxy off and the account needs Pro. A click opens the screen with the offer. To connect here means to use URnetwork in this browser. No full stop. Keep UR Pro as it is."
   },
   "extension_ip_checking": {
     "message": "IP जाँचा जा रहा है…",
@@ -184,8 +192,8 @@
     "description": "The Pro step of the browser extension's sign-in, in place of the terms, when the extension could not read the price: ur.io shows it before anything is paid. Keep ur.io as it is."
   },
   "extension_pro_required": {
-    "message": "ब्राउज़र एक्सटेंशन Pro का हिस्सा है।",
-    "description": "What ur.io and the browser extension say to an account that needs Pro to use the extension. Get Pro, or Start free trial where the account can have one, is the button beside it. Shown only when the server says so. Keep Pro as it is."
+    "message": "UR Pro के ज़रिए इस ब्राउज़र को कनेक्ट करें।",
+    "description": "What ur.io and the browser extension say to an account that needs Pro to use the extension: an offer, and never an error. On ur.io the free app is named right after it. To connect here means to use URnetwork in this browser. Shown only when the server says so. Keep UR Pro as it is."
   },
   "extension_pro_trial_cancel": {
     "message": "ट्रायल खत्म होने से पहले {address} पर रद्द करें और आपसे कोई शुल्क नहीं लिया जाएगा।",
@@ -216,8 +224,8 @@
     "description": "Browser extension popup, status line at its foot: the browser's proxy settings are fixed by policy (set by an administrator or an organization), so no extension can set them and URnetwork is not connected. Short; use the word the browser itself uses for its managed settings in the language."
   },
   "extension_traffic_direct_now": {
-    "message": "इस ब्राउज़र का ट्रैफ़िक अब URnetwork के बिना सीधे जाता है।",
-    "description": "Browser extension popup, the screen that says the browser extension is part of Pro, second line: only after the extension took its own proxy off because the server refuses it (the end of the 30 days, or Pro that ended). The browser is online on its own connection again, so sites see its real IP address. Say it plainly: this is the one place that tells the person. Keep URnetwork as it is."
+    "message": "इस ब्राउज़र में URnetwork अभी बंद है, इसलिए साइटें आपका अपना IP पता देखती हैं।",
+    "description": "Browser extension popup, the screen that offers UR Pro, under what UR Pro adds: only after the extension took its own proxy off because the server refuses it. The browser is online on its own connection again, so sites see its real IP address. Say it plainly and calmly: this is the one place that tells the person. It blames nobody and is no error. Keep URnetwork as it is."
   },
   "extension_turn_on_alerts": {
     "message": "अलर्ट चालू करें",
@@ -423,6 +431,10 @@
     "message": "खाता: {name}",
     "description": "Shown with the plan (Free or Pro) on the Account screen, the plan card and the subscription screen, and in the purchase confirmation: the account (network) the plan belongs to. The argument is the signed-in network's own name. Customers with several accounts could not tell which one held Pro (support inbox 6546)."
   },
+  "plan_terms_first_year_billed_today": {
+    "message": "पहले साल के लिए आज {first_year_price} का बिल, फिर {yearly_price}/साल। कभी भी रद्द करें।",
+    "description": "Price line of the yearly plan without a free trial, with the welcome offer on the first year. {first_year_price} is paid today and {yearly_price} is what each later year costs; both are formatted prices, for example $30 and $40."
+  },
   "plan_terms_first_year_price": {
     "message": "पहले साल के लिए {first_year_price}, फिर {yearly_price}/साल। कभी भी रद्द करें।",
     "description": "Plan picker terms line for the yearly plan with a first-year offer and no free trial (on Windows and Linux, the welcome offer's terms line when the plan has no trial). {first_year_price} and {yearly_price} are formatted prices, for example $39.99."
@@ -558,6 +570,14 @@
   "terms_checkbox": {
     "message": "मैं URnetwork की {terms_start}शर्तें और सेवाएं{terms_end} और {privacy_start}गोपनीयता नीति{privacy_end} से सहमत हूं",
     "description": "Label for the terms and conditions acceptance checkbox.\nIt should read like \"I agree to URnetwork's <link>Terms and Services</link> and <link>Privacy Policy</link>\"\n\nThe {terms_start} and {terms_end} markers wrap the \"Terms and Services\" text.\nThe {privacy_start} and {privacy_end} markers wrap the \"Privacy Policy\" text.\n\nPlatform-specific rendering:\n- Web: Replace {terms_start} with <a href=\"/terms\">, {terms_end} with </a>, etc.\n- iOS: Use these markers to identify ranges for NSAttributedString link attributes\n- Android: Use these markers to identify ranges for ClickableSpan\n"
+  },
+  "trial_rule_note": {
+    "message": "मुफ़्त ट्रायल के लिए कार्ड ज़रूरी है। हर खाते और हर कार्ड पर एक मुफ़्त ट्रायल।",
+    "description": "Small line under the free trial on the plan screen: another way to pay, for example Klarna, starts no trial. The first sentence is trial_needs_card_title as a statement."
+  },
+  "trial_used_account_note": {
+    "message": "इस खाते पर मुफ़्त ट्रायल पहले ही मिल चुका है।",
+    "description": "Small line on the plan screen, in place of the free trial, once the account had its free trial."
   },
   "use_most_stable_provider": {
     "message": "सबसे स्थिर प्रदाता का उपयोग करता है",

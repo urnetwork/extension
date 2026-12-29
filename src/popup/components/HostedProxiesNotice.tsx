@@ -5,7 +5,7 @@ import { fillPlaceholders } from "@/utils/out-of-balance";
 
 // The grace notice (utils/hosted-proxies.ts), for a user who chose "Not now" in
 // the Pro step or is connected: until when the extension works without Pro, as
-// the server sent it, and Get Pro, which opens the step
+// the server sent it, and Get UR Pro, which opens the step
 // (popup/components/ProStepScreen.tsx) with the price before anything is
 // bought. Small, below the button, and never in the way of it. Its close lasts
 // the rest of the UTC day, as the other banners' does (DataPlanBanners.tsx).
@@ -36,7 +36,7 @@ export const HostedProxiesGraceNotice: React.FC<{
 			data-testid="hosted-proxies-get-pro"
 			onClick={onGetPro}
 		>
-			{getMessage("get_pro")}
+			{getMessage("become_supporter")}
 		</button>
 	</div>
 );
