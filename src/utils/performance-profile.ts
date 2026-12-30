@@ -3,9 +3,9 @@
 // ur.io owns the options (mode, Fixed IP, Strong Anonymization, post quantum
 // encryption). Its Connect screen keeps them in its settings doc and builds
 // the profile exactly as the native apps do (mmm
-// ur.io/react/src/app/connect/performanceProfile.js): Auto has no window size,
-// and Web ("quality") and Streaming ("speed") size the window 1..1 with Fixed
-// IP and 2..4 without. The page hands the extension that profile over the app
+// ur.io/react/src/app/connect/performanceProfile.js): Fixed IP is a window of
+// 1..1 in every mode, and without it Auto has no window size, and Web
+// ("quality") and Streaming ("speed") size the window 2..4. The page hands the extension that profile over the app
 // bridge (CONNECT and SET_PERFORMANCE_PROFILE, see bridge/background.ts) in
 // the camelCase shape its DeviceRemote takes. The extension keeps the last one
 // per network and provisions every session with it
@@ -78,7 +78,8 @@ function wireWindowSize(value: unknown): NonNullable<PerformanceProfile["window_
  * The wire profile for a profile the page sent: null for null (the sdk's
  * auto). Throws on anything the page's builder does not make (an unknown
  * mode, a flag that is not a boolean, a window the multi client would refuse),
- * so a bad request changes nothing. Auto carries no window size.
+ * so a bad request changes nothing. Auto carries no window size but Fixed IP's
+ * one exit (sdk IsFixedIpPerformanceProfile).
  */
 export function parsePerformanceProfile(value: unknown): PerformanceProfile | null {
 	if (value === null) return null;
@@ -89,9 +90,10 @@ export function parsePerformanceProfile(value: unknown): PerformanceProfile | nu
 		throw invalid();
 	}
 	const wireSize = wireWindowSize(windowSize);
+	const isOneExit = wireSize?.window_size_min === 1 && wireSize.window_size_max === 1;
 	return {
 		window_type: windowType,
-		window_size: windowType === "auto" ? null : wireSize,
+		window_size: windowType === "auto" && !isOneExit ? null : wireSize,
 		allow_direct: allowDirect,
 		post_quantum_encryption: postQuantumEncryption,
 	};

@@ -13,6 +13,7 @@ import {
 } from "../src/utils/performance-profile";
 import {
 	AUTO,
+	FIXED_IP_AUTO,
 	FIXED_IP_STREAMING,
 	FIXED_IP_WEB,
 	STREAMING,
@@ -25,7 +26,8 @@ describe("parsePerformanceProfile", () => {
 	it("passes on the profiles ur.io builds, as the auth-client wire takes them", () => {
 		const cases: Array<[unknown, unknown]> = [
 			[AUTO, wireProfile("auto", null)],
-			// Fixed IP is a window of exactly one exit in Web and Streaming
+			// Fixed IP is a window of exactly one exit in every mode, Auto too
+			[FIXED_IP_AUTO, wireProfile("auto", wireWindow(1, 1))],
 			[FIXED_IP_WEB, wireProfile("quality", wireWindow(1, 1))],
 			[FIXED_IP_STREAMING, wireProfile("speed", wireWindow(1, 1))],
 			[WEB, wireProfile("quality", wireWindow(2, 4))],
@@ -43,10 +45,12 @@ describe("parsePerformanceProfile", () => {
 		}
 	});
 
-	it("gives Auto no window size", () => {
-		expect(parsePerformanceProfile({ ...AUTO, windowSize: { windowSizeMin: 1, windowSizeMax: 1 } })).toEqual(
-			wireProfile("auto", null),
-		);
+	it("gives Auto no window size but Fixed IP's one exit", () => {
+		for (const [windowSizeMin, windowSizeMax] of [[2, 4], [1, 4], [2, 2], [0, 0]]) {
+			expect(parsePerformanceProfile({ ...AUTO, windowSize: { windowSizeMin, windowSizeMax } })).toEqual(
+				wireProfile("auto", null),
+			);
+		}
 	});
 
 	it("keeps the window settings the sdk defaults at 0, and a quality window left to the sdk", () => {
@@ -91,7 +95,7 @@ describe("parsePerformanceProfile", () => {
 			{ ...FIXED_IP_WEB, windowSize: { windowSizeMin: 1.5, windowSizeMax: 2 } },
 			{ ...FIXED_IP_WEB, windowSize: { windowSizeMin: 1, windowSizeMax: 1, ulimit: "8" } },
 			{ ...FIXED_IP_WEB, windowSize: { windowSizeMin: 1, windowSizeMax: 1, windowSizeReconnectScale: Number.NaN } },
-			// an Auto window is dropped, never trusted
+			// an Auto window is checked like any other
 			{ ...AUTO, windowSize: { windowSizeMin: 4, windowSizeMax: 1 } },
 		];
 		for (const profile of invalid) {

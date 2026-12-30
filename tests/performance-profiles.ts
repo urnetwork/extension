@@ -1,7 +1,7 @@
 // The connect options as ur.io builds them (mmm
 // ur.io/react/src/app/connect/performanceProfile.js, the native apps' table):
-// Auto has no window size; Web ("quality") and Streaming ("speed") size the
-// window 1..1 with Fixed IP and 2..4 without. Shared by the tests that check
+// Fixed IP is a window of 1..1 in every mode; without it Auto has no window size,
+// and Web ("quality") and Streaming ("speed") size the window 2..4. Shared by the tests that check
 // they reach the auth-client wire.
 export const AUTO = {
 	windowType: "auto",
@@ -9,6 +9,7 @@ export const AUTO = {
 	allowDirect: false,
 	postQuantumEncryption: false,
 };
+export const FIXED_IP_AUTO = { ...AUTO, windowSize: { windowSizeMin: 1, windowSizeMax: 1 } };
 export const FIXED_IP_WEB = { ...AUTO, windowType: "quality", windowSize: { windowSizeMin: 1, windowSizeMax: 1 } };
 export const FIXED_IP_STREAMING = { ...FIXED_IP_WEB, windowType: "speed" };
 export const WEB = { ...AUTO, windowType: "quality", windowSize: { windowSizeMin: 2, windowSizeMax: 4 } };
