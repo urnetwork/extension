@@ -129,8 +129,11 @@ vi.mock("react", async (importOriginal) => {
 });
 vi.mock("react-router-dom", () => ({ useNavigate: () => () => {} }));
 vi.mock("@/utils/ip-info", () => ({ fetchIpInfo: () => new Promise(() => {}) }));
-vi.mock("@/utils/use-connection-manager", () => ({
-	useConnectionManager: () => ({
+vi.mock("@/utils/use-connection-manager", async () => {
+	// loaded with the screen: loading it on the first connect takes longer than
+	// `settle` waits
+	const { ConnectionManager } = await import("../src/utils/connection-manager");
+	const useConnectionManager = () => ({
 		status: shared.status,
 		error: null,
 		outOfBalance: null,
@@ -138,7 +141,6 @@ vi.mock("@/utils/use-connection-manager", () => ({
 		blocked: null,
 		// what a connect asks the background for is the manager's own
 		connect: async (location?: ConnectLocation) => {
-			const { ConnectionManager } = await import("../src/utils/connection-manager");
 			const callbacks = { onStatusChange: () => {}, onProxyChange: () => {}, onError: () => {} };
 			return new ConnectionManager(callbacks).connect(location);
 		},
@@ -146,8 +148,9 @@ vi.mock("@/utils/use-connection-manager", () => ({
 		endSession: async () => {},
 		reattach: async () => {},
 		onProxyChange: () => {},
-	}),
-}));
+	});
+	return { useConnectionManager };
+});
 const NICE = { name: "Nice", connect_location_id: { location_id: "nice" } };
 const DEVICE = { name: "Synthetic device", connect_location_id: { client_id: "device-1" } };
 const COLLECTION = { name: "Synthetic collection", provider_count: 7, connect_location_id: { location_group_id: "group-1" } };

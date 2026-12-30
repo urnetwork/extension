@@ -10,16 +10,16 @@ A cross-browser extension for [URnetwork](https://ur.io), built with:
 
 ---
 
-## Quick install from a release
+## Install
 
-The fastest way to install the extension is from a pre-built release archive.
+Install the extension from your browser's store, which also keeps it up to date:
 
-### Where to get releases
+- [Chrome Web Store](https://chromewebstore.google.com/detail/urnetwork/kpnklgbgjkihebbieiggfeokkddjbkfb) (Chrome and Chromium)
+- [Microsoft Edge Add-ons](https://microsoftedge.microsoft.com/addons/detail/urnetwork/jegjndonglfogpmldpmokincfecdombi)
+- [Firefox Add-ons](https://addons.mozilla.org/en-US/firefox/addon/urnetwork/)
 
-- Check the [`release/`](./release) folder in this repository
-- Or visit the [GitHub Releases page](https://github.com/urnetwork/build/releases)
-
-Each release provides two ZIP files:
+The next two sections are for a package you [built from source](#build-from-source).
+A build puts it in the `release/` folder:
 
 | File | Browser |
 |------|---------|
@@ -28,7 +28,7 @@ Each release provides two ZIP files:
 
 ---
 
-## Install on Chrome / Chromium / Edge
+## Install your own build on Chrome / Chromium / Edge
 
 1. Open `chrome://extensions/` in your browser.
 2. Enable **Developer mode** (toggle in the top-right).
@@ -44,9 +44,9 @@ Each release provides two ZIP files:
 
 ---
 
-## Install on Firefox
+## Install your own build on Firefox
 
-Firefox requires a temporary install through `about:debugging`. This is because the release is packaged as an unsigned extension ZIP.
+Firefox requires a temporary install through `about:debugging`. This is because your build is packaged as an unsigned extension ZIP.
 
 1. Open Firefox.
 2. Navigate to `about:debugging`.
