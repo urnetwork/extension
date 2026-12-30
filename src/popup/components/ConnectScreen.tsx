@@ -761,17 +761,17 @@ export const ConnectScreen: React.FC = () => {
 						    its setting were removed. */}
 						{/* Location sync (geolocation override) */}
 						<div className="flex flex-col gap-1">
-							<div className="flex items-center justify-between gap-2">
+							<label className="flex cursor-pointer items-center justify-between gap-2">
 								<span className="text-xs font-medium flex-1 min-w-0">
 									{getMessage("sync_device_location_with_provider")}
 								</span>
 								<ToggleSwitch
 									enabled={geoSync.value}
 									onToggle={handleGeoSyncToggle}
-									disabled={geoSync.saving}
+									saving={geoSync.saving}
 									label={getMessage("sync_device_location_with_provider")}
 								/>
-							</div>
+							</label>
 							{geoSync.failed && (
 								<span className="text-[10px] leading-tight" role="alert" style={{ color: "var(--ur-color-coral)" }}>
 									{getMessage("extension_setting_not_saved")}
@@ -795,20 +795,20 @@ export const ConnectScreen: React.FC = () => {
 						    notifications at all */}
 						{alertsPermission !== "unavailable" && (
 							<div className="flex flex-col gap-1" data-testid="data-plan-alerts-row">
-								<div className="flex items-center justify-between gap-2">
-									<div className="flex flex-col gap-0.5 flex-1 min-w-0">
+								<label className="flex cursor-pointer items-center justify-between gap-2">
+									<span className="flex flex-col gap-0.5 flex-1 min-w-0">
 										<span className="text-xs font-medium">{getMessage("settings_data_plan_alerts")}</span>
 										<span className="text-[10px] opacity-50 leading-tight">
 											{getMessage("settings_data_plan_alerts_description")}
 										</span>
-									</div>
+									</span>
 									<ToggleSwitch
 										enabled={dataPlanAlertsSetting.value}
 										onToggle={handleDataPlanAlertsToggle}
-										disabled={dataPlanAlertsSetting.saving}
+										saving={dataPlanAlertsSetting.saving}
 										label={getMessage("settings_data_plan_alerts")}
 									/>
-								</div>
+								</label>
 								{dataPlanAlertsSetting.failed && (
 									<span className="text-[10px] leading-tight" role="alert" style={{ color: "var(--ur-color-coral)" }}>
 										{getMessage("extension_setting_not_saved")}
@@ -1081,31 +1081,33 @@ const SignInAgain: React.FC<{ text: string; disconnects: boolean; onSignIn: () =
 	</div>
 );
 
-// `enabled` is null until the stored setting is read: the switch is then a
-// dimmed track with no knob, neither on nor off, and does nothing.
+// On or off, at once: the look every app's switch has (mmm/DESIGNSTYLE.md,
+// "Controls"), in the pointer's size, 40 by 20. It stands at the end of a
+// label, so a press anywhere on its row turns it. While its change is saved it
+// keeps the focus and takes no other. `enabled` is null until the stored
+// setting is read: the switch is then a dimmed track with no thumb, neither on
+// nor off, and does nothing.
 const ToggleSwitch: React.FC<{
 	enabled: boolean | null;
 	onToggle: () => void;
-	disabled?: boolean;
+	saving?: boolean;
 	label: string;
-}> = ({ enabled, onToggle, disabled, label }) => (
+}> = ({ enabled, onToggle, saving, label }) => (
 	<button
 		type="button"
 		role={enabled === null ? undefined : "switch"}
 		aria-checked={enabled === null ? undefined : enabled}
-		aria-busy={enabled === null ? true : undefined}
+		aria-busy={enabled === null || saving ? true : undefined}
 		onClick={onToggle}
-		disabled={disabled || enabled === null}
+		disabled={enabled === null}
 		aria-label={label}
-		className="relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ur-color-focus)] disabled:opacity-50 disabled:cursor-not-allowed"
-		style={{
-			backgroundColor: enabled ? "var(--ur-color-green, #22c55e)" : "var(--color-surface-3, #3f3f46)",
-		}}
+		className={`inline-flex h-5 w-10 shrink-0 cursor-pointer rounded-full p-1 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ur-color-focus)] disabled:opacity-[0.38] disabled:cursor-default ${
+			enabled ? "bg-control-on hover:bg-control-on-hover active:bg-control-on-pressed" : "bg-control-off"
+		}`}
 	>
 		{enabled !== null && (
 			<span
-				className="pointer-events-none inline-block h-3.5 w-3.5 rounded-full bg-white shadow transform transition duration-200 ease-in-out"
-				style={{ transform: enabled ? "translateX(16px)" : "translateX(0)" }}
+				className={`pointer-events-none h-3 w-3 rounded-full bg-switch-thumb transition-[margin] ${enabled ? "ms-5" : ""}`}
 			/>
 		)}
 	</button>

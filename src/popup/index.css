@@ -29,6 +29,13 @@
 	--color-surface-1: #181b23;
 	--color-surface-2: #1f2330;
 	--color-surface-3: #272b3a;
+
+	/* Controls (mmm/DESIGNSTYLE.md): the dark values, as the popup is dark */
+	--color-control-off: rgba(255, 255, 255, 0.35);
+	--color-switch-thumb: #ffffff;
+	--color-control-on: #638bfc;
+	--color-control-on-hover: #5c81e9;
+	--color-control-on-pressed: #597ce0;
 }
 
 :root {

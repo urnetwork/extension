@@ -870,9 +870,9 @@ describe("popup connect screen", () => {
 		expect(tag).toContain('aria-busy="true"');
 		expect(tag).toContain("disabled");
 		expect(tag).not.toContain("aria-checked");
-		// neither the on track nor a knob
-		expect(tag).not.toContain("--ur-color-green");
-		expect(html).not.toContain("translateX");
+		// neither the on track nor a thumb
+		expect(tag).not.toContain("bg-control-on");
+		expect(html).not.toContain("bg-switch-thumb");
 	});
 
 	it("has no kill switch (owner, 2026-12-16), in any state", () => {
