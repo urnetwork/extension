@@ -427,10 +427,6 @@
     "message": "最初の 1 年分として本日 {first_year_price} を請求し、その後は {yearly_price}/年。いつでもキャンセルできます。",
     "description": "Price line of the yearly plan without a free trial, with the welcome offer on the first year. {first_year_price} is paid today and {yearly_price} is what each later year costs; both are formatted prices, for example $30 and $40."
   },
-  "plan_terms_first_year_price": {
-    "message": "最初の 1 年は {first_year_price}、その後は {yearly_price}/年。いつでもキャンセルできます。",
-    "description": "Plan picker terms line for the yearly plan with a first-year offer and no free trial (on Windows and Linux, the welcome offer's terms line when the plan has no trial). {first_year_price} and {yearly_price} are formatted prices, for example $39.99."
-  },
   "plan_terms_yearly": {
     "message": "{days}日間無料、その後 {price}/年。いつでもキャンセル可。",
     "description": "Plan picker: the terms line under the button for the yearly plan with its trial."
