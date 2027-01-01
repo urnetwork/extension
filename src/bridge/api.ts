@@ -299,7 +299,7 @@ export type SubscriptionWindow = {
 // store, and caches the answer for a minute): utils/data-plan-alerts.ts.
 export async function subscriptionWindows(byJwt: string): Promise<SubscriptionWindow[] | null> {
 	try {
-		const result = await extensionApiClient().subscriptionDetails({ token: byJwt });
+		const result = await extensionApiClient().subscriptionDetails(undefined, { token: byJwt });
 		if (!Array.isArray(result?.subscriptions)) return null;
 		return result.subscriptions.map((entry) => ({
 			store: typeof entry?.store === "string" ? entry.store : "",

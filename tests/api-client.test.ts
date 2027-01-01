@@ -12,6 +12,8 @@ import {
 	proOffer,
 	proxyClientLimit,
 	removeNetworkClient,
+	subscriptionBalance,
+	subscriptionWindows,
 } from "../src/bridge/api";
 import { buildAuthParams } from "../src/utils/auth-params";
 
@@ -43,6 +45,24 @@ beforeEach(() => {
 
 afterEach(() => {
 	vi.useRealTimers();
+});
+
+it("uses the same account snapshot for the subscription balance and store windows", async () => {
+	const account = "subscription-fixture";
+	const calls = stubFetch(() =>
+		json(200, {
+			balance_byte_count: 42,
+			subscriptions: [{ store: "example", cadence: "MONTHLY", end_time: "2027-02-01T00:00:00Z" }],
+		}),
+	);
+
+	expect(await subscriptionBalance(account)).toMatchObject({ balanceByteCount: 42 });
+	expect((await subscriptionWindows(account))?.[0]).toMatchObject({ store: "example", cadence: "monthly" });
+	expect(calls).toHaveLength(2);
+	for (const call of calls) {
+		expect(call.headers.get("Authorization")).toBe("Bearer " + account);
+		expect(new URL(call.url).search).toBe("");
+	}
 });
 
 describe("bridge authNetworkClient", () => {
