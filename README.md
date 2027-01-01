@@ -115,7 +115,7 @@ Output is generated in `dist-firefox/` and packaged as:
 release/crx-@urnetwork-extension-<version>-firefox.zip
 ```
 
-The Firefox build runs a post-build patch (`scripts/patch-firefox-build.js`) that converts the service-worker background to a script-based background, adjusts `host_permissions`, removes `use_dynamic_url`, and adds the required `browser_specific_settings.gecko` block.
+Vite runs `scripts/patch-firefox-build.js` before checking the Firefox manifest and creating the ZIP. It checks the background scripts, converts a service worker if needed and removes `use_dynamic_url`. The resource matches, permissions and Gecko settings come from the generated manifest. The ZIP contains the same manifest as `dist-firefox/`.
 
 ---
 

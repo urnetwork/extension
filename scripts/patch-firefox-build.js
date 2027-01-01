@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
-const distDir = path.resolve('dist-firefox');
+const distDir = path.resolve(process.argv[2] ?? 'dist-firefox');
 const manifestPath = path.join(distDir, 'manifest.json');
 
 if (!fs.existsSync(manifestPath)) {
@@ -32,32 +32,11 @@ manifest.background = {
   type: 'module'
 };
 
-manifest.permissions = Array.from(new Set([...(manifest.permissions || []), 'proxy', 'storage']));
-manifest.host_permissions = Array.from(new Set([
-  '<all_urls>',
-  ...(manifest.host_permissions || []),
-]));
-
-manifest.browser_specific_settings = {
-  gecko: {
-    id: 'urnetwork@bringyour.com',
-    strict_min_version: '128.0',
-    // as manifest.config.ts has it
-    data_collection_permissions: {
-      required: ['none'],
-      optional: ['authenticationInfo', 'browsingActivity']
-    }
-  }
-};
-
+// The manifest already has Firefox's permissions, site matches and Gecko settings.
+// Leave them in place when dropping the Chrome-only flag.
 if (Array.isArray(manifest.web_accessible_resources)) {
-  manifest.web_accessible_resources = manifest.web_accessible_resources.map((entry) => {
-    const next = { ...entry };
-    next.matches = ['<all_urls>'];
-    delete next.use_dynamic_url;
-    return next;
-  });
+  for (const entry of manifest.web_accessible_resources) delete entry.use_dynamic_url;
 }
 
 fs.writeFileSync(manifestPath, JSON.stringify(manifest, null, 2) + '\n');
-console.log('Patched dist-firefox/manifest.json for Firefox.');
+console.log(`Patched ${manifestPath} for Firefox.`);

@@ -1,5 +1,7 @@
+import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { crx } from "@crxjs/vite-plugin";
 import react from "@vitejs/plugin-react";
 import { build, defineConfig, type Plugin } from "vite";
@@ -113,6 +115,11 @@ function releaseManifestGuard(): Plugin {
 		writeBundle(options) {
 			const file = path.join(options.dir ?? outDir, "manifest.json");
 			if (!fs.existsSync(file)) throw new Error(`release manifest ${file} was not written`);
+			// The zip plugin reads this directory in closeBundle. Check and package the same manifest.
+			if (isFirefox) {
+				const script = fileURLToPath(new URL("./scripts/patch-firefox-build.js", import.meta.url));
+				execFileSync(process.execPath, [script, path.dirname(file)], { stdio: "inherit" });
+			}
 			const found = devOriginsIn(fs.readFileSync(file, "utf8"));
 			if (found.length !== 0) {
 				throw new Error(`release manifest ${file} names dev origins: ${found.join(", ")}`);
